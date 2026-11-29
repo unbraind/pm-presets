@@ -1,17 +1,19 @@
 /** Preserve historical closeouts while keeping actual publication checks strict. */
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { PmClient } from "@unbrained/pm-cli/sdk";
+import type { ChangelogDocument } from "pm-changelog";
 import { spawnCloseoutTool } from "./fixtures/closeout-spawn.ts";
 import { createEmptyToolConfig } from "../scripts/empty-tool-config.ts";
 import { stripToolEnv } from "../scripts/tool-env.ts";
 
 test("untagged closeouts generate and verify history without accepting it for publication", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "preset-closeout-history-mode-"));
+  // Git and the SDK must resolve the tagged tracker from the same physical directory.
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "preset-closeout-history-mode-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const manifest = JSON.parse(readFileSync("package.json", "utf8")) as { version: string; scripts: Record<string, string> };
   manifest.version = "2026.12.1";
@@ -86,6 +88,7 @@ test("untagged closeouts generate and verify history without accepting it for pu
     status: "closed", closeReason: "Fixed the package behavior",
     completedAt: "2026-11-05T12:00:00Z" })).item;
   run("git", ["init", "--quiet"]);
+  run("git", ["config", "core.autocrlf", "false"]);
   run("git", ["add", "package.json", ".agents/pm/settings.json", `.agents/pm/issues/${historical.id}.toon`, `.agents/pm/history/${historical.id}.jsonl`,
     ...[taggedHost, ...lateHosts, reopenedPackage].flatMap(({ id }) => [
       `.agents/pm/issues/${id}.toon`, `.agents/pm/history/${id}.jsonl`,
@@ -100,10 +103,14 @@ test("untagged closeouts generate and verify history without accepting it for pu
   await client.update(taggedHost.id, { status: "open" });
   for (const { id, tag } of lateHosts) await client.update(id, { status: "open", addTags: [tag] });
   await client.update(reopenedPackage.id, { status: "open" });
-  const unfiltered = run(process.execPath, [changelogCli, "--pm-root", pmRoot, "--all-release-tags", "--stdout"]).stdout;
-  const reconstructed = unfiltered.split(/^### Fixed$/m).slice(1).map((section) => section.split(/^##+ /m)[0]);
-  for (const { title } of [taggedHost, ...lateHosts, reopenedPackage]) {
-    assert.ok(reconstructed.some((section) => section.includes(title)), `fixture must replay the tagged closeout for ${title}`);
+  const replayArgs = [changelogCli, "--pm-root", ".agents/pm", "--all-release-tags", "--stdout"];
+  const unfiltered = run(process.execPath, replayArgs).stdout;
+  const rawJson = run(process.execPath, [...replayArgs, "--format", "json"]).stdout;
+  const raw = JSON.parse(rawJson) as ChangelogDocument;
+  const reconstructed = raw.releases.flatMap(({ sections }) =>
+    sections.filter(({ heading }) => heading === "Fixed").flatMap(({ items }) => items.map(({ id }) => id)));
+  for (const { id, title } of [taggedHost, ...lateHosts, reopenedPackage]) {
+    assert.ok(reconstructed.includes(id), `fixture must replay the tagged closeout for ${title}\n${rawJson}`);
   }
   run("npm", ["run", "closeout:check"]);
   let notes = readFileSync(join(root, "CHANGELOG.md"), "utf8");
@@ -124,7 +131,7 @@ test("untagged closeouts generate and verify history without accepting it for pu
 
   const historyArgs = ["--all-release-tags", "--no-pending-release", "--version=v2026.11.5"];
   const json = run("npm", ["run", "--silent", "release:notes", "--", ...historyArgs, "--pm-root", pmRoot, "--format", "json"]).stdout;
-  const structured = JSON.parse(json) as { releases: { sections: { items: { id: string }[] }[] }[] };
+  const structured = JSON.parse(json) as ChangelogDocument;
   const publishedIds = structured.releases.flatMap(({ sections }) => sections.flatMap(({ items }) => items.map(({ id }) => id)));
   assert.ok(publishedIds.includes(reopenedPackage.id), "JSON must retain the verified package occurrence");
   for (const { id } of [taggedHost, ...lateHosts]) {
