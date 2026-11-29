@@ -13,7 +13,7 @@ import { stripToolEnv } from "../scripts/tool-env.ts";
 
 test("untagged closeouts generate and verify history without accepting it for publication", async (t) => {
   // Git and the SDK must resolve the tagged tracker from the same physical directory.
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "preset-closeout-history-mode-")));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "preset-closeout-history-mode-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const manifest = JSON.parse(readFileSync("package.json", "utf8")) as { version: string; scripts: Record<string, string> };
   manifest.version = "2026.12.1";
