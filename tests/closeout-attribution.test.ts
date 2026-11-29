@@ -5,8 +5,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { test } from "node:test";
-import { PmClient } from "@unbrained/pm-cli/sdk";
-import { generateChangelog } from "pm-changelog";
+import { getItemAt, PmClient } from "@unbrained/pm-cli/sdk";
+import { createChangelogSummary, generateChangelog } from "pm-changelog";
 import { verifyCloseoutAttribution } from "../scripts/verify-closeout-attribution.ts";
 
 /** Copy persisted tracker data without local runtime state. */
@@ -67,7 +67,24 @@ test("the canonical upstream follow-up stays open and out of generated Fixed ent
   assert.equal(followup.completed_at, undefined);
   assert.ok(!followup.resolution?.includes("Delivered by PR #170"));
   assert.ok(!generateChangelog({ items, version: "2026.11.5", date: "2026-11-05" }).includes(followup.title));
-  assert.ok(!readFileSync("CHANGELOG.md", "utf8").includes(followup.title));
+  const notes = readFileSync("CHANGELOG.md", "utf8");
+  assert.ok(!notes.includes(followup.title));
+  const adapter = items.find(({ id }) => id === "pm-qz1k");
+  assert.ok(adapter);
+  assert.equal(adapter.status, "closed");
+  assert.match(adapter.resolution ?? "", /PR #170 \(a9d3827\)/);
+  assert.deepEqual(createChangelogSummary({ items: [adapter, followup] }).map(({ id, category }) => [id, category]),
+    [[adapter.id, "Added"]]);
+  const added = notes.split(/^### Added$/m).slice(1).map((section) => section.split(/^##+ /m)[0]);
+  assert.ok(added.some((section) => section.includes(adapter.id)), "preserve the delivered adapter feature under Added");
+
+  // Replay both sides of the correction from the preserved native history.
+  const original = await getItemAt(followup.id, "2026-10-31T02:59:29.478Z", { pmRoot });
+  assert.equal(original.document.metadata.status, "closed");
+  assert.match(original.document.metadata.resolution ?? "", /Delivered by PR #170/);
+  const corrected = await getItemAt(followup.id, "2026-11-06T12:44:44.158Z", { pmRoot });
+  assert.equal(corrected.document.metadata.status, "open");
+  assert.equal(corrected.document.metadata.resolution, undefined);
 });
 
 test("closeout rejects mitigation-only completion for every explicitly unresolved upstream item", async (t) => {
@@ -77,9 +94,10 @@ test("closeout rejects mitigation-only completion for every explicitly unresolve
   await client.init();
   const { item } = await client.create({ type: "Issue", title: "Synthetic unresolved host defect", tags: "upstream:unresolved" });
   assert.deepEqual(await verifyCloseoutAttribution(root), []);
-  await client.update(item.id, { status: "closed", resolution: "Delivered by adapter mitigation PR", closeReason: "Adapter-only merge" });
+  await client.update(item.id, { status: "closed", resolution: "Delivered by adapter mitigation PR", closeReason: "Adapter mitigation delivered by PR #170" });
   assert.equal((await verifyCloseoutAttribution(root)).length, 1);
   const generated = generateChangelog({ items: (await client.listAllComplete()).items, version: "2026.11.5", date: "2026-11-05" });
+  assert.match(generated, /^### Fixed\n\n- Synthetic unresolved host defect/m);
   assert.ok(generated.includes(item.title), "fixture must reproduce false Fixed attribution");
   const run = spawnSync(process.execPath, [resolve("scripts/verify-closeout-attribution.ts"), root], { encoding: "utf8" });
   assert.equal(run.status, 1, run.stdout + run.stderr);
@@ -106,7 +124,10 @@ test("all release-note generators exclude foreign upstream work, including histo
   await client.init();
   const upstream = (await client.create({ type: "Issue", title: "Synthetic host-only defect", tags: "upstream", status: "closed", closeReason: "Incorrect adapter-only attribution" })).item;
   const mitigation = (await client.create({ type: "Issue", title: "Package compatibility mitigation", status: "closed", closeReason: "Package guard delivered" })).item;
-  const items = [upstream, mitigation];
+  const marked = (await client.create({ type: "Issue", title: "Host defect with explicit unresolved marker",
+    tags: "upstream:unresolved", status: "closed", closeReason: "Adapter mitigation delivered by PR #170" })).item;
+  const items = [upstream, mitigation, marked];
+  assert.equal(createChangelogSummary({ items }).find(({ id }) => id === marked.id)?.category, "Fixed");
   assert.ok(generateChangelog({ items }).includes(upstream.title));
   const corrected = generateChangelog({ items, excludeTags: ["upstream"] });
   assert.ok(!corrected.includes(upstream.title));
@@ -115,7 +136,10 @@ test("all release-note generators exclude foreign upstream work, including histo
   for (const command of Object.values(manifest.scripts).filter((command) => command.startsWith("pm-changelog "))) {
     assert.match(command, /--exclude-tag upstream(?:\s|$)/);
   }
-  for (const name of ["changelog", "changelog:full", "changelog:check", "release:notes"]) {
+  for (const name of ["changelog", "changelog:full", "changelog:check", "changelog:check:release", "release:notes"]) {
     assert.match(manifest.scripts[name], /--exclude-tag upstream(?:\s|$)/, name);
+    const excludeTags = [...manifest.scripts[name].matchAll(/--exclude-tag (\S+)/g)].flatMap(([, tags]) => tags.split(","));
+    const visible = createChangelogSummary({ items, excludeTags }).map(({ id }) => id);
+    assert.deepEqual(visible, [mitigation.id], name);
   }
 });
