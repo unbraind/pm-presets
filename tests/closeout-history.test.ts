@@ -71,14 +71,24 @@ test("untagged closeouts generate and verify history without accepting it for pu
   const client = new PmClient({ cwd: root, pmRoot, noExtensions: true, author: "test-author" });
   await client.init();
   const historical = (await client.create({ type: "Issue", title: "Previously delivered package fix", status: "closed", closeReason: "Fixture delivery", release: "v2026.11.5", completedAt: "2026-11-05T12:00:00Z" })).item;
+  const host = (await client.create({ type: "Issue", title: "Unresolved host template defect", status: "closed",
+    tags: "upstream:unresolved", closeReason: "Adapter mitigation delivered by PR #170",
+    release: "v2026.11.5", completedAt: "2026-11-05T12:00:00Z" })).item;
   run("git", ["init", "--quiet"]);
-  run("git", ["add", "package.json", ".agents/pm/settings.json", `.agents/pm/issues/${historical.id}.toon`, `.agents/pm/history/${historical.id}.jsonl`]);
+  run("git", ["add", "package.json", ".agents/pm/settings.json", `.agents/pm/issues/${historical.id}.toon`, `.agents/pm/history/${historical.id}.jsonl`,
+    `.agents/pm/issues/${host.id}.toon`, `.agents/pm/history/${host.id}.jsonl`]);
   run("git", ["-c", "user.name=unbrained", "-c", "user.email=1153461+unbraind@users.noreply.github.com", "commit", "--quiet", "-m", "Synthetic historical fixture"]);
   // This tag exists only inside the disposable test repository.
   run("git", ["tag", "v2026.11.5"]);
+  run("npm", ["run", "changelog:full", "--", "--no-pending-release"]);
+  const taggedNotes = readFileSync(join(root, "CHANGELOG.md"), "utf8");
+  assert.ok(taggedNotes.includes(historical.title));
+  assert.ok(!taggedNotes.includes(host.title), "direct generation must exclude the adapter-only host closeout");
+  await client.update(host.id, { status: "open" });
   run("npm", ["run", "closeout:check"]);
   let notes = readFileSync(join(root, "CHANGELOG.md"), "utf8");
   assert.ok(notes.includes(historical.title));
+  assert.ok(!notes.includes(host.id), "the old tagged closeout must not resurrect the host defect");
   assert.ok(!notes.includes("## 2026.12.1"));
   run("npm", ["run", "changelog:check"]);
 

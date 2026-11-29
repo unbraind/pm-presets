@@ -1,14 +1,18 @@
 # Closeout attribution
 
-Tag foreign implementation follow-ups `upstream`. These records track host work;
-package changelog and release-note commands exclude that tag, including historical
-copies recovered from immutable release tags. Record delivered package mitigations
-in their own package-owned items so those changes remain in release notes.
+Tag host implementation work `upstream` and add `upstream:unresolved` while
+the host repair is outstanding. Package changelog and release-note commands
+exclude items carrying either tag, including snapshots from earlier release tags.
+Record a delivered adapter mitigation on its package-owned item.
 
-An explicitly unresolved upstream follow-up also carries `upstream:unresolved`.
+PR #170 delivered the adapter changes with the typed parameter feature. That
+feature appears under **Added** in the 2026.11.1 changelog. The template SDK
+repair remains open on its own item. [Adapter delivery](https://github.com/unbraind/pm-presets/pull/170) · [Package item](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/features/pm-qz1k.toon) · [Host follow-up](https://github.com/unbraind/pm-presets/issues/253)
+
 `npm run verify:closeout-attribution` reads the complete tracker through the SDK
-and rejects a done-role status for that marker. The automated closeout caller runs
-this check before generating its changelog, and the full release gate repeats it.
+and rejects a done-role status for `upstream:unresolved`. The automated closeout
+caller runs this check before generating its changelog, and the full release
+gate repeats it.
 A merge that references or mitigates a host defect does not establish its repair.
 
 Closeout generation passes `--no-pending-release`: an untagged package version
