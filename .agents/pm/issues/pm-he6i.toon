@@ -6,9 +6,9 @@ status: open
 priority: 2
 tags[3]: closeout,"gh:unbraind/pm-presets#184","gh:unbraind/pm-presets#203"
 created_at: "2026-11-02T09:18:08.631Z"
-updated_at: "2026-11-29T14:10:34.916Z"
+updated_at: "2026-11-29T15:07:36.067Z"
 author: pi-glm
-comments[34]{created_at,author,text}:
+comments[38]{created_at,author,text}:
   "2026-11-06T12:40:00.601Z",codex-sol,"Main still attributes the upstream defect to adapter PR 170. Plan: append a status correction preserving all native history, retain compatibility refusals, and add a real nongit SDK tracker regression that checks unresolved upstream work cannot be emitted as Fixed by the closeout workflow."
   "2026-11-06T12:44:20.929Z",codex-sol,"Failing-first reproduction: the canonical tracker copied to a nongit scratch tracker and read with PmClient reports pm-7km8 closed instead of open; generated Fixed notes include its host-defect title. The correction appends native history, clears completion/resolution fields and keeps the host follow-up open. A generic upstream:unresolved gate will reject done-role closure before closeout changelog generation."
   "2026-11-06T12:48:01.617Z",codex-sol,"The pinned changelog generator deliberately restores closed snapshots from immutable release tags, so reopening alone does not remove the old Fixed claim. All package/release generator invocations now exclude upstream-tagged follow-ups: these are foreign implementation work, not package fixes. Package mitigation/correction items remain eligible. The explicit upstream:unresolved marker separately guards automatic completion; no tagged snapshots or existing audit records are edited. The first native reopen attempt rejected unsupported timestamp unsets without changing state; the supported status transition cleared completion fields automatically."
@@ -43,6 +43,10 @@ comments[34]{created_at,author,text}:
   "2026-11-29T14:01:22.124Z",codex-agent,"Revert proof in disposable copies: 9/9 independent mutations failed their selected regression and 9/9 restorations passed. For each of changelog, changelog:full, changelog:check, changelog:check:release and release:notes, removing only its upstream:unresolved filter reintroduced the host entry. Reverting only pm-7km8 to the PR 183 record failed the open-status assertion; reverting only its history to the PR 183 prefix removed the corrective reopen from native replay. Disabling the done-status verifier produced zero findings instead of one. Allowing an ordinary whitespace-normalized option through the adapter guard lost the expected refusal. Independently the actual npm changelog:full tagged fixture emitted the host title before the filter was applied."
   "2026-11-29T14:05:23.467Z",codex-agent,"The linked retry passed 14/14, including canonical history replay, the tagged npm fixture and package compatibility refusals. Its 30-second child and 600-second linked limits were unchanged. The four Node/Bun and JSON/TOON combinations agree on both records. npm pack contains byte-identical generated notes, the package feature link, and no pm-7km8 entry."
   "2026-11-29T14:10:30.027Z",codex-agent,"Pre-push validation: typecheck, lint, test compilation and verify:closeout-attribution passed. Linked suite 14/14; 21 additional targeted files ran 105 tests with 104 passes and one Windows-only skip on Linux. Combined 118 passed, zero failed. Identity and home-path audit 4/4 included; packed npm/Node and Bun tests both passed. Strict tracker health exited zero with integrity and history drift OK, plus a storage advisory. Changelog generation and byte check passed with fetched tags. Exact-head PR checks will supply Node and native Windows results. The separate deep npm/Bun workflow runs on main or schedule."
+  "2026-11-29T14:56:33.381Z",codex-agent,"Round 1 reproduced two defects on c196971: a tagged host closeout with no tag or release declaration reappears under Fixed after a current upstream marker is added, and the old explicit-release fixture prevented reconstruction. The real Git fixture now proves raw replay for a premarked host item, both late markers and a legitimate package recurrence. GitHub lists fixture thread PRRT_kwDOSp_1PM69PMjY. The blocking package.json finding came from the orchestrator review and has no GitHub thread id."
+  "2026-11-29T15:07:31.707Z",codex-agent,"Round 1 rule for package.json: apply current attribution by item identity before historical replay, and rebuild existing generated sections as well as new output. All five commands share the certified pinned reader. It assigns an explicit release marker only in memory to currently excluded rows so the pinned history resolver skips them. Native filters still omit marked rows and normal recurrences replay. The round changes only package.json, the closeout-history fixture, the attribution guide and this item with its history. The generic pm-changelog replay and its all-tag TOON audit are follow-up candidates. Its audit rejects duplicate IDs even for legitimate reopened items. Single-release TOON and all-tag JSON passed."
+  "2026-11-29T15:07:32.729Z",codex-agent,"Round 1 rule for PRRT_kwDOSp_1PM69PMjY: proximity to a tagged closure is insufficient coverage. The unfiltered Git fixture must demonstrably replay each old Fixed entry including both late markers and a genuine package recurrence. Seven exact-source behavioral reverts failed and were restored. Skipping the shared projection leaked the host marked upstream. Removing only upstream:unresolved leaked its separate host case. Restoring an explicit release hid the original tagged host and failed the raw replay control. Bypassing the policy in changelog leaked stale bytes, in changelog:check and changelog:check:release failed exact comparison, and in release:notes leaked a host ID in structured JSON. After restoration the focused history test passed."
+  "2026-11-29T15:07:33.732Z",codex-agent,"Round 1 targeted gates: 56 passed, one Windows-only skip on Linux and zero failures. The linked suite passed 40 with one Windows-only skip. Typecheck, lint, test compilation, the attribution and release-date verifiers passed. The wrapper accepted an alternate pm cwd/root in a real JSON invocation. The host follow-up pm-7km8 stays open and unclaimed with #253, and pm-qz1k remains the delivered adapter feature."
 files[18]{path,scope}:
   .github/workflows/ci.yml,project
   .github/workflows/pm-github-closeout.yml,project
@@ -62,7 +66,7 @@ files[18]{path,scope}:
   tests/tool-config.test.ts,project
   tests/tool-env.test.ts,project
   tests/windows-closeout.integration.ts,project
-tests[8]:
+tests[9]:
   - command: node --test --test-concurrency=2 tests/closeout-attribution.test.ts
     scope: project
     provenance:
@@ -124,6 +128,14 @@ tests[8]:
     provenance:
       author: codex-agent
       created_at: "2026-11-29T13:54:58.613Z"
+      source_kind: local_mutation
+      source_ref: fix/closeout-keeps-unresolved-upstream-defect-open
+  - command: node --test --test-concurrency=1 tests/closeout-attribution.test.ts tests/closeout-history.test.ts tests/identity-audit.test.ts tests/release-workflow.test.ts tests/verify-release-changelog-date.test.ts tests/windows-closeout.integration.ts
+    scope: project
+    timeout_seconds: 600
+    provenance:
+      author: codex-agent
+      created_at: "2026-11-29T15:01:46.043Z"
       source_kind: local_mutation
       source_ref: fix/closeout-keeps-unresolved-upstream-defect-open
 docs[2]{path,scope}:

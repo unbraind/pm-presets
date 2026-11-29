@@ -45,7 +45,7 @@ test("untagged closeouts generate and verify history without accepting it for pu
     GIT_AUTHOR_NAME: "unbrained", GIT_AUTHOR_EMAIL: "1153461+unbraind@users.noreply.github.com",
     GIT_COMMITTER_NAME: "unbrained", GIT_COMMITTER_EMAIL: "1153461+unbraind@users.noreply.github.com",
     GIT_AUTHOR_DATE: "2026-11-05T23:00:00Z", GIT_COMMITTER_DATE: "2026-11-05T23:00:00Z",
-    PM_TELEMETRY_DISABLED: "1", DO_NOT_TRACK: "1" });
+    PM_TELEMETRY_DISABLED: "1", PM_SENTRY_DISABLED: "1", DO_NOT_TRACK: "1" });
   /** Run real tools only against the disposable fixture, preserving failure diagnostics. */
   function run(command: string, args: string[], status = 0) {
     const result = spawnCloseoutTool(command, args, { cwd: root, env, encoding: "utf8", timeout: 30_000 });
@@ -71,26 +71,70 @@ test("untagged closeouts generate and verify history without accepting it for pu
   const client = new PmClient({ cwd: root, pmRoot, noExtensions: true, author: "test-author" });
   await client.init();
   const historical = (await client.create({ type: "Issue", title: "Previously delivered package fix", status: "closed", closeReason: "Fixture delivery", release: "v2026.11.5", completedAt: "2026-11-05T12:00:00Z" })).item;
-  const host = (await client.create({ type: "Issue", title: "Unresolved host template defect", status: "closed",
-    tags: "upstream:unresolved", closeReason: "Adapter mitigation delivered by PR #170",
-    release: "v2026.11.5", completedAt: "2026-11-05T12:00:00Z" })).item;
+  const taggedHost = (await client.create({ type: "Issue", title: "Unresolved host defect marked before the tag",
+    tags: "upstream:unresolved", status: "closed", closeReason: "Adapter mitigation delivered by PR #170",
+    completedAt: "2026-11-05T12:00:00Z" })).item;
+  const lateMarkers = ["upstream", "upstream:unresolved"] as const;
+  const lateHosts = [];
+  for (const tag of lateMarkers) {
+    const { item } = await client.create({ type: "Issue", title: `Unresolved host defect later marked ${tag} before retry`,
+      status: "closed", closeReason: "Adapter mitigation delivered by PR #170",
+      completedAt: "2026-11-05T12:00:00Z" });
+    lateHosts.push({ id: item.id, title: item.title, tag });
+  }
+  const reopenedPackage = (await client.create({ type: "Issue", title: "Valid package fix with a later recurrence",
+    status: "closed", closeReason: "Fixed the package behavior",
+    completedAt: "2026-11-05T12:00:00Z" })).item;
   run("git", ["init", "--quiet"]);
   run("git", ["add", "package.json", ".agents/pm/settings.json", `.agents/pm/issues/${historical.id}.toon`, `.agents/pm/history/${historical.id}.jsonl`,
-    `.agents/pm/issues/${host.id}.toon`, `.agents/pm/history/${host.id}.jsonl`]);
+    ...[taggedHost, ...lateHosts, reopenedPackage].flatMap(({ id }) => [
+      `.agents/pm/issues/${id}.toon`, `.agents/pm/history/${id}.jsonl`,
+    ])]);
   run("git", ["-c", "user.name=unbrained", "-c", "user.email=1153461+unbraind@users.noreply.github.com", "commit", "--quiet", "-m", "Synthetic historical fixture"]);
   // This tag exists only inside the disposable test repository.
   run("git", ["tag", "v2026.11.5"]);
   run("npm", ["run", "changelog:full", "--", "--no-pending-release"]);
   const taggedNotes = readFileSync(join(root, "CHANGELOG.md"), "utf8");
   assert.ok(taggedNotes.includes(historical.title));
-  assert.ok(!taggedNotes.includes(host.title), "direct generation must exclude the adapter-only host closeout");
-  await client.update(host.id, { status: "open" });
+  assert.ok(!taggedNotes.includes(taggedHost.title), "direct generation must exclude the adapter-only host closeout");
+  await client.update(taggedHost.id, { status: "open" });
+  for (const { id, tag } of lateHosts) await client.update(id, { status: "open", addTags: [tag] });
+  await client.update(reopenedPackage.id, { status: "open" });
+  const unfiltered = run(process.execPath, [changelogCli, "--pm-root", pmRoot, "--all-release-tags", "--stdout"]).stdout;
+  const reconstructed = unfiltered.split(/^### Fixed$/m).slice(1).map((section) => section.split(/^##+ /m)[0]);
+  for (const { title } of [taggedHost, ...lateHosts, reopenedPackage]) {
+    assert.ok(reconstructed.some((section) => section.includes(title)), `fixture must replay the tagged closeout for ${title}`);
+  }
   run("npm", ["run", "closeout:check"]);
   let notes = readFileSync(join(root, "CHANGELOG.md"), "utf8");
   assert.ok(notes.includes(historical.title));
-  assert.ok(!notes.includes(host.id), "the old tagged closeout must not resurrect the host defect");
+  for (const { id, title } of [taggedHost, ...lateHosts]) {
+    assert.ok(!notes.includes(id) && !notes.includes(title), `closeout must suppress historical attribution for ${title}`);
+  }
+  assert.ok(notes.includes(reopenedPackage.title), "preserve an earlier package fix through a recurrence");
   assert.ok(!notes.includes("## 2026.12.1"));
   run("npm", ["run", "changelog:check"]);
+
+  const changelog = join(root, "CHANGELOG.md");
+  writeFileSync(changelog, unfiltered);
+  run("npm", ["run", "changelog:check"], 1);
+  assert.equal(readFileSync(changelog, "utf8"), unfiltered, "a drift check must preserve the input bytes");
+  run("npm", ["run", "changelog", "--", "--no-pending-release"]);
+  assert.equal(readFileSync(changelog, "utf8"), notes, "the default generator must repair the entire stale file");
+
+  const historyArgs = ["--all-release-tags", "--no-pending-release", "--version=v2026.11.5"];
+  const json = run("npm", ["run", "--silent", "release:notes", "--", ...historyArgs, "--pm-root", pmRoot, "--format", "json"]).stdout;
+  const structured = JSON.parse(json) as { releases: { sections: { items: { id: string }[] }[] }[] };
+  const publishedIds = structured.releases.flatMap(({ sections }) => sections.flatMap(({ items }) => items.map(({ id }) => id)));
+  assert.ok(publishedIds.includes(reopenedPackage.id), "JSON must retain the verified package occurrence");
+  for (const { id } of [taggedHost, ...lateHosts]) {
+    assert.ok(!publishedIds.includes(id), `JSON must skip host closeout ${id}`);
+  }
+  const toon = run("npm", ["run", "--silent", "release:notes", "--", "--version=v2026.11.5", "--audit-evidence"]).stdout;
+  assert.ok(toon.includes(historical.id), "single-release TOON must retain the verified package fix");
+  for (const { id } of [taggedHost, ...lateHosts]) {
+    assert.ok(!toon.includes(id), `TOON must skip host closeout ${id}`);
+  }
 
   checkWindowsCheckout(notes);
 

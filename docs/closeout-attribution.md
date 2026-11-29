@@ -2,7 +2,11 @@
 
 Tag host implementation work `upstream` and add `upstream:unresolved` while
 the host repair is outstanding. Package changelog and release-note commands
-exclude items carrying either tag, including snapshots from earlier release tags.
+exclude items carrying either tag. The package checks the current tracker
+before reconstructing Git tag snapshots, so an upstream marker added during
+reopening also suppresses earlier package attribution for that item.
+`npm run changelog` rebuilds the entire generated file to remove stale entries
+from older sections.
 Record a delivered adapter mitigation on its package-owned item.
 
 PR #170 delivered the adapter changes with the typed parameter feature. That
