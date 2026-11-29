@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
-import { join, resolve } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { test } from "node:test";
 import { PmClient } from "@unbrained/pm-cli/sdk";
 import type { ChangelogDocument } from "pm-changelog";
@@ -88,6 +88,10 @@ test("untagged closeouts generate and verify history without accepting it for pu
     status: "closed", closeReason: "Fixed the package behavior",
     completedAt: "2026-11-05T12:00:00Z" })).item;
   run("git", ["init", "--quiet"]);
+  // Give nested Git commands the explicit worktree identity on every platform.
+  Object.assign(env, { GIT_DIR: join(root, ".git"), GIT_WORK_TREE: root });
+  const workTree = run("git", ["-C", pmRoot, "rev-parse", "--show-toplevel"]).stdout.trim();
+  assert.equal(relative(workTree, realpathSync(pmRoot)).split(sep).join("/"), ".agents/pm");
   run("git", ["config", "core.autocrlf", "false"]);
   run("git", ["add", "package.json", ".agents/pm/settings.json", `.agents/pm/issues/${historical.id}.toon`, `.agents/pm/history/${historical.id}.jsonl`,
     ...[taggedHost, ...lateHosts, reopenedPackage].flatMap(({ id }) => [
@@ -96,6 +100,10 @@ test("untagged closeouts generate and verify history without accepting it for pu
   run("git", ["-c", "user.name=unbrained", "-c", "user.email=1153461+unbraind@users.noreply.github.com", "commit", "--quiet", "-m", "Synthetic historical fixture"]);
   // This tag exists only inside the disposable test repository.
   run("git", ["tag", "v2026.11.5"]);
+  const taggedPaths = run("git", ["ls-tree", "-r", "--name-only", "v2026.11.5", "--", "."]).stdout.split(/\r?\n/);
+  for (const { id } of [taggedHost, ...lateHosts, reopenedPackage]) {
+    assert.ok(taggedPaths.includes(`.agents/pm/issues/${id}.toon`), `fixture must tag the actual item blob for ${id}`);
+  }
   run("npm", ["run", "changelog:full", "--", "--no-pending-release"]);
   const taggedNotes = readFileSync(join(root, "CHANGELOG.md"), "utf8");
   assert.ok(taggedNotes.includes(historical.title));

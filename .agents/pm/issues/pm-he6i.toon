@@ -6,9 +6,9 @@ status: open
 priority: 2
 tags[3]: closeout,"gh:unbraind/pm-presets#184","gh:unbraind/pm-presets#203"
 created_at: "2026-11-02T09:18:08.631Z"
-updated_at: "2026-11-29T15:17:38.383Z"
+updated_at: "2026-11-29T15:26:35.528Z"
 author: pi-glm
-comments[40]{created_at,author,text}:
+comments[42]{created_at,author,text}:
   "2026-11-06T12:40:00.601Z",codex-sol,"Main still attributes the upstream defect to adapter PR 170. Plan: append a status correction preserving all native history, retain compatibility refusals, and add a real nongit SDK tracker regression that checks unresolved upstream work cannot be emitted as Fixed by the closeout workflow."
   "2026-11-06T12:44:20.929Z",codex-sol,"Failing-first reproduction: the canonical tracker copied to a nongit scratch tracker and read with PmClient reports pm-7km8 closed instead of open; generated Fixed notes include its host-defect title. The correction appends native history, clears completion/resolution fields and keeps the host follow-up open. A generic upstream:unresolved gate will reject done-role closure before closeout changelog generation."
   "2026-11-06T12:48:01.617Z",codex-sol,"The pinned changelog generator deliberately restores closed snapshots from immutable release tags, so reopening alone does not remove the old Fixed claim. All package/release generator invocations now exclude upstream-tagged follow-ups: these are foreign implementation work, not package fixes. Package mitigation/correction items remain eligible. The explicit upstream:unresolved marker separately guards automatic completion; no tagged snapshots or existing audit records are edited. The first native reopen attempt rejected unsupported timestamp unsets without changing state; the supported status transition cleared completion fields automatically."
@@ -49,6 +49,8 @@ comments[40]{created_at,author,text}:
   "2026-11-29T15:07:33.732Z",codex-agent,"Round 1 targeted gates: 56 passed, one Windows-only skip on Linux and zero failures. The linked suite passed 40 with one Windows-only skip. Typecheck, lint, test compilation, the attribution and release-date verifiers passed. The wrapper accepted an alternate pm cwd/root in a real JSON invocation. The host follow-up pm-7km8 stays open and unclaimed with #253, and pm-qz1k remains the delivered adapter feature."
   "2026-11-29T15:13:06.658Z",codex-agent,"Native Windows CI at 4a311b1 failed the fixture raw replay assertion. The revised control uses the pinned structured Fixed category and relative tracker path, reports the fixture-only raw JSON on failure and disables Git newline conversion at fixture creation. The production policy is unchanged."
   "2026-11-29T15:17:32.863Z",codex-agent,"Local retest of the Windows fixture correction passed the linked suite with 40 passes, one native-Windows skip on Linux, and zero failures. Reintroducing the explicit release still fails the structured Fixed replay assertion. Bypassing the reader still leaks the late upstream-tagged item. The fixture now gives Git and the SDK the same physical temp directory before tagging."
+  "2026-11-29T15:23:10.474Z",codex-agent,Windows at 21555db confirmed the raw generator sees the release tag but only emits the explicitly assigned control. Neither legitimate recurrence nor false host closures were reconstructed before package policy ran. Pin the real temporary Git worktree context for nested calls and assert the expected tracker-relative path and actual item blobs in the tag. The production filter and existing closeout assertions are unchanged.
+  "2026-11-29T15:26:26.099Z",codex-agent,"The physical-worktree fixture passed locally with the expected tracker path and all tagged item blobs. Both isolated reverts still failed on the expected replay and attribution assertions. Typecheck, lint and test compilation passed. Native Windows is checked on the pushed commit."
 files[18]{path,scope}:
   .github/workflows/ci.yml,project
   .github/workflows/pm-github-closeout.yml,project
