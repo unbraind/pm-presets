@@ -2,7 +2,9 @@
 
 ## 2026.11.30 - 2026-11-30
 
-No changes.
+### Dependencies
+
+- Bump @types/node
 
 ## 2026.11.26 - 2026-11-28
 
