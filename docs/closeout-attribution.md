@@ -29,7 +29,8 @@ The release workflow's direct generation and check keep their release semantics.
 
 Before removing `upstream:unresolved`, record the actual upstream repair revision
 and SDK/CLI regression evidence meeting the follow-up's acceptance criteria.
-Keep each package compatibility guard until its [host SDK retirement condition](../README.md#retiring-host-sdk-compatibility-guards) passes.
+Apply the common version coverage rule and the guard's required CLI witness
+before recording its retirement. [Host SDK retirement checklist](../README.md#retiring-host-sdk-compatibility-guards)
 For an inaccurate closeout, reopen through the pinned pm CLI and append a correction;
 preserve every prior audit event. Reopening clears completion fields without
 releasing someone else's claim.
