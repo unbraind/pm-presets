@@ -630,6 +630,7 @@ function collectOccurrences(value, location, occurrences, malformedLocations, na
     }
     if (value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
         for (const [key, entry] of Object.entries(value)) {
+            // @host-sdk-retirement authored-native-keys
             if (nativeKeys && (key.length === 0 || key.trim() !== key || key === "__proto__")) {
                 throw new ParameterRefusal("invalid_manifest", "Use nonempty trimmed template/seed field names; rename '__proto__' because supported host readers cannot preserve it.");
             }

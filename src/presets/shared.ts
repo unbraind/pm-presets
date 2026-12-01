@@ -700,6 +700,7 @@ export function loadTemplateSdk(): Pick<typeof PmSdk, "runTemplatesList" | "runT
   /** Delegate native validation first, preserving its expected-error identity. */
   const show: typeof sdk.runTemplatesShow = async (name, global) => {
     const result = await sdk.runTemplatesShow(name, global);
+    // @host-sdk-retirement builtin-inventory
     if (result.source === "builtin" && !(await sdk.runTemplatesList(global)).builtin_templates.includes(result.name)) {
       throw new CommandError("Template not found. Choose a name reported by 'pm templates list'.", EXIT_CODE.NOT_FOUND);
     }
@@ -719,8 +720,10 @@ function assertLoadedTemplateKeys(filePath: string, options: Record<string, unkn
   try {
     keys = Object.keys(JSON.parse(fs.readFileSync(filePath, "utf8")).options);
   } catch {
+    // @host-sdk-retirement stable-template-read
     throw new ParameterRefusal("invalid_manifest", "The template changed during validation; inspect its JSON and retry without exporting partial data.");
   }
+  // @host-sdk-retirement stored-option-fidelity
   if (keys.some((key) => !Object.hasOwn(options, key))) {
     throw new ParameterRefusal("invalid_manifest", "The host cannot preserve this template's option names; use nonempty trimmed names and rename '__proto__' before reading or exporting.");
   }

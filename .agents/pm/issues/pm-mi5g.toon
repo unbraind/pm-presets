@@ -1,0 +1,11 @@
+id: pm-mi5g
+title: Verify host create template option fidelity at runtime handoff
+description: "Track the host runtime result normalizer and create-default merger as a separate own-option fidelity boundary. Verify actual CLI create with JSON and TOON on a non-Git tracker, including explicit option and unset precedence. Attach the host revision and results to pm-7km8."
+type: Issue
+status: open
+priority: 2
+tags[5]: "gh:unbraind/pm-presets#259",host-sdk,templates,upstream,"upstream:unresolved"
+created_at: "2026-12-01T05:55:45.551Z"
+updated_at: "2026-12-01T05:55:45.551Z"
+author: codex-agent
+body: ""

@@ -13,6 +13,7 @@ export function normalizeSeedArtifact(seed, types = []) {
     // Older host synonym tables can inherit names such as constructor. Only a
     // string returned by the public contract can participate in a lookup.
     const candidate = sdk.resolveTypeSynonym(seed.type);
+    // @host-sdk-retirement seed-type-synonyms
     const synonym = typeof candidate === "string" ? candidate.toLowerCase() : undefined;
     const type = ownArtifact(aliases, key) ?? (synonym === undefined ? undefined : ownArtifact(aliases, synonym)) ?? seed.type.trim();
     const title = seed.title.trim();
