@@ -279,7 +279,8 @@ and rotate the external environment value.
 Public templates and seeds require nonempty trimmed field names and refuse
 `__proto__` before writes because supported host readers lose that field.
 Existing templates that would lose option names refuse reads/exports with a
-typed remedy instead of returning partial data.
+typed remedy instead of returning partial data. See the
+[host evidence required to retire these guards](#retiring-host-sdk-compatibility-guards).
 
 Apply stores **only `@DEPLOY_TOKEN`**, including in audited append-only history.
 Dry-run, diff and parameter summaries display references, never credentials.
@@ -569,6 +570,46 @@ Template listing, inspection and export use the host SDK's template inventory
 and loader. User files shadow builtin names; invalid stored options refuse with
 the SDK's expected error and a diagnostic that identifies the template and option
 without echoing document contents. Export uses the loadable filename as its name.
+
+### Retiring host SDK compatibility guards
+
+The current host peer range is `>=2026.10.25`. The host repair commit and
+supported host version range with the repair are pending. The canonical host
+follow-up remains open and links the affected baseline.
+[Host follow-up](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-7km8.toon) ·
+[Template source](https://github.com/unbraind/pm-cli/blob/6eb7e9ed3ecf4fe94a55f4c564f0e3065fc162de/src/sdk/templates.ts) ·
+[Synonym source](https://github.com/unbraind/pm-cli/blob/6eb7e9ed3ecf4fe94a55f4c564f0e3065fc162de/src/core/item/type-synonyms.ts)
+
+For each guard, record the host repair commit and supported host version range
+that contains it. Link passing SDK template parse, save and show results and
+real CLI JSON and TOON regression results on a non-Git tracker. Include the
+tested host and extension versions, the minimum retained host, and packed npm
+and Bun consumer results. Verify expected SDK error identity and CLI exit
+codes and messages for missing names, invalid names and malformed documents.
+Confirm that refusals leave the tracker and export destination unchanged.
+
+**Version coverage for every guard.** Require the verified repaired range to
+cover the entire declared host peer range before retiring any guard. Keep the
+guard active if any supported host lacks the repair.
+
+**Template create witness.** Run real `pm create --template` on a non-Git
+tracker in JSON and TOON. Verify persisted defaults for supported own options,
+explicit override and `--unset` precedence, and no item write on expected
+refusals. Every row requires its listed CLI witness alongside its other
+evidence.
+
+[Host create handoff follow-up](https://github.com/unbraind/pm-presets/issues/259)
+
+| Guard ID | What the adapter protects | Required CLI witness | Evidence required to retire it |
+| --- | --- | --- | --- |
+| `authored-native-keys` | Template and seed fields are checked before planning or writing. | `pm create --template` | Save and reload valid own option names, including `__proto__`, ordinary names and other Object.prototype names, with both string and string-list values. Confirm exact values and unchanged prototypes in storage and on readback, and trace the defaults through the host create handoff. The shared seed check requires equivalent seed-field evidence. Keep nonempty trimmed-name validation unless the supported write and read contracts guarantee lossless handling, including normalization collisions. |
+| `stored-option-fidelity` | Show, both export forms and stack reads refuse partial native projections. | `pm create --template` | Read preexisting template documents through `loadCreateTemplateOptions` and `runTemplatesShow`. Compare exact own names and values with storage and with the CLI output in both formats. Cover prototype-shaped keys, ordinary controls and legacy whitespace names. Verify that accepted legacy options reach the created item as defaults. Any valid normalization must preserve data and any unsupported projection must fail explicitly. |
+| `stable-template-read` | Reads fail closed if the stored document cannot be checked after the SDK returns. | `pm create --template` | Demonstrate a single authoritative host read that guarantees option fidelity, including when the file is replaced, removed or becomes unreadable during validation. Verify create refuses when the host cannot establish option fidelity. An option-copy repair alone leaves this guard necessary. |
+| `builtin-inventory` | Show refuses builtin results absent from the builtin inventory. | `pm create --template` | Compare builtin show and load results with `runTemplatesList`. Reject absent inherited names such as `constructor` with the native not-found error, accept real builtins and preserve valid user templates that use inherited names or shadow builtins. Repeat list and show through the CLI and check that create uses the selected template or preserves the not-found refusal. |
+| `seed-type-synonyms` | Seed normalization ignores host synonym results outside the declared type. | `pm create` | Check that `resolveTypeSynonym` returns the canonical string for matched synonyms and `undefined` for unmatched and inherited names. Verify case/whitespace handling, explicitly registered type precedence and the expected invalid-type error through real CLI create. |
+
+When adding a host compatibility guard, put a `@host-sdk-retirement` marker
+with its unique ID next to the guard and record the evidence for that ID here.
 
 ## Versioned preset upgrades
 
