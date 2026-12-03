@@ -8,11 +8,23 @@
 
 ## 2026.11.30 - 2026-12-01
 
+### Fixed
+
+- Daily gated issue sync is failing ([pm-github-314514b3037c-252](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-252.toon))
+
+### Closed
+
+- Closed: Closeout marks unresolved upstream template SDK defect as fixed by adapter mitigation ([pm-github-314514b3037c-184](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-184.toon))
+
 ### Dependencies
 
 - Bump @types/node from 26.6.6 to 26.6.11 in the dependencies group ([#257](https://github.com/unbraind/pm-presets/pull/257))
 
 ## 2026.11.26 - 2026-11-28
+
+### Closed
+
+- Closed: Release timeout reports stale approval state after successful automatic approvals ([pm-github-314514b3037c-198](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-198.toon))
 
 ### Dependencies
 
@@ -68,6 +80,10 @@ No changes.
 - Make diff coverage deterministic across supported Node runtimes ([pm-b86q](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-b86q.toon))
 - Certify saved typed-binding snapshot hardening against current main ([pm-xm9t](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-xm9t.toon))
 
+### Closed
+
+- Closed: Node 22 main coverage gate fails at 99.95% despite 344 passing tests ([pm-github-314514b3037c-194](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-194.toon))
+
 ### Dependencies
 
 - Bump the pm-toolchain group across 1 directory with 3 updates ([#206](https://github.com/unbraind/pm-presets/pull/206))
@@ -103,6 +119,11 @@ No changes.
 ### Fixed
 
 - Resolve the host SDK through symlinked pm entry points ([pm-jzy6](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-jzy6.toon))
+
+### Closed
+
+- Closed: Secret parameter redaction misses JSON-escaped values in dry-run settings output ([pm-github-314514b3037c-173](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-173.toon))
+- Closed: Parameter defaults validate trimmed values but resolve raw whitespace ([pm-github-314514b3037c-171](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-171.toon))
 
 ### Dependencies
 
@@ -142,6 +163,10 @@ No changes.
 ### Other
 
 - Point the npm homepage at the package catalog and link the author ([pm-39f2](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/chores/pm-39f2.toon))
+
+### Closed
+
+- Closed: Point the npm homepage at the package's website and link the author ([pm-github-314514b3037c-161](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-161.toon))
 
 ## 2026.10.25 - 2026-10-25
 
