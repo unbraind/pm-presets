@@ -1,0 +1,21 @@
+id: pm-github-314514b3037c-253
+title: Track host SDK evidence required to retire template compatibility refusals
+description: "GH issue #253: https://github.com/unbraind/pm-presets/issues/253 · author @unbraind · created 2026-11-29T13:50:55Z · updated 2026-11-29T13:50:55Z"
+type: Issue
+status: open
+priority: 2
+tags[2]: "gh:unbraind/pm-presets#253","github_author:unbraind"
+created_at: "2026-11-29T13:50:55Z"
+updated_at: "2026-12-03T03:47:25.529Z"
+author: pm-github
+github_close_reason: ""
+github_closed_at: ""
+github_created_at: "2026-11-29T13:50:55Z"
+github_link_only: false
+github_number: 253
+github_release: ""
+github_state: open
+github_state_reason: unspecified
+github_updated_at: "2026-11-29T13:50:55Z"
+github_url: "https://github.com/unbraind/pm-presets/issues/253"
+body: "The adapter shipped compatibility refusals in pm-presets PR #170. Issue #184 tracks how this repository reports that delivery. This follow-up tracks the evidence required to revisit those refusals across the package's supported host versions.\n\nAt pm-cli revision `6eb7e9ed3ecf4fe94a55f4c564f0e3065fc162de`, the template parser and builtin lookup still use the operations recorded in the canonical host follow-up. The synonym lookup also still uses the ordinary-object table. This is a source comparison. The package continues to refuse partial documents.\n\nTo complete the follow-up, identify the host repair commit and supported version range. Link SDK template parse/save/show and real CLI JSON and TOON regression results on a non-Git tracker. Include own option fidelity, builtin inventory membership, synonym return types and preservation of expected errors.\n\n- [Canonical host follow-up pm-7km8](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-7km8.toon)\n- [Delivered adapter feature pm-qz1k](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/features/pm-qz1k.toon)\n- [Host template source](https://github.com/unbraind/pm-cli/blob/6eb7e9ed3ecf4fe94a55f4c564f0e3065fc162de/src/sdk/templates.ts)\n- [Host type-synonym source](https://github.com/unbraind/pm-cli/blob/6eb7e9ed3ecf4fe94a55f4c564f0e3065fc162de/src/core/item/type-synonyms.ts)"
