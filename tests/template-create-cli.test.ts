@@ -93,9 +93,15 @@ test("native create carries installed preset defaults, explicit options and unse
       assert.deepEqual((item.comments as { text: string }[]).map(({ text }) => text),
         [override ? "Explicit comment" : "Template comment"]);
       if (override) {
+        // Storage contract: an unset scalar is removed and an unset list is saved empty, so the template values cannot survive.
+        const saved = readFileSync(join(pmRoot, "tasks", `${created.id}.toon`), "utf8");
+        assert.doesNotMatch(saved, /^deadline:/mu);
+        assert.match(saved, /^tags: \[\]$/mu);
+        assert.doesNotMatch(saved, /template-tag/u);
+        // Read model: JSON shows the empty list, while TOON output omits empty lists.
         assert.equal(Object.hasOwn(item, "deadline"), false);
-        // An unset list is omitted from storage, like an unset scalar; the template tag must not survive.
-        assert.ok(item.tags === undefined || (Array.isArray(item.tags) && item.tags.length === 0), `tags after --unset: ${JSON.stringify(item.tags)}`);
+        if (format.includes("--json")) assert.deepEqual(item.tags, []);
+        else assert.equal(Object.hasOwn(item, "tags"), false);
       } else {
         assert.equal(item.deadline, defaults.deadline);
         assert.deepEqual(item.tags, ["template-tag"]);
