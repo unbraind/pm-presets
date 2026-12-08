@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026.12.8 - 2026-12-08
+
+### Dependencies
+
+- Bump the codeql-action group across 1 directory with 2 updates ([#244](https://github.com/unbraind/pm-presets/pull/244))
+
 ## 2026.12.4 - 2026-12-04
 
 ### Dependencies
