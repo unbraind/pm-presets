@@ -100,7 +100,7 @@ test("native create carries installed preset defaults, explicit options and unse
         assert.doesNotMatch(saved, /template-tag/u);
         // Read model: JSON shows the empty list, while TOON output omits empty lists.
         assert.equal(Object.hasOwn(item, "deadline"), false);
-        if (format.includes("--json")) assert.deepEqual(item.tags, []);
+        if (format.length > 0) assert.deepEqual(item.tags, []);
         else assert.equal(Object.hasOwn(item, "tags"), false);
       } else {
         assert.equal(item.deadline, defaults.deadline);
