@@ -1,4 +1,5 @@
-import { applyPreset, storedTemplate, } from "../shared.js";
+import { storedTemplate } from "../template-document.js";
+import { applyPreset, } from "../shared.js";
 /**
  * agent-workflow — project management for teams orchestrating AI agents.
  *

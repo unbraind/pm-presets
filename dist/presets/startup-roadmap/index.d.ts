@@ -43,9 +43,9 @@ export declare const SETTINGS: {
  * `feature`, and a `milestone` (the last with a `+90d` deadline default).
  */
 export declare const TEMPLATES: {
-    "initiative.json": import("../shared.ts").StoredCreateTemplateDocument;
-    "feature.json": import("../shared.ts").StoredCreateTemplateDocument;
-    "milestone.json": import("../shared.ts").StoredCreateTemplateDocument;
+    "initiative.json": import("../template-document.ts").StoredCreateTemplateDocument;
+    "feature.json": import("../template-document.ts").StoredCreateTemplateDocument;
+    "milestone.json": import("../template-document.ts").StoredCreateTemplateDocument;
 };
 /**
  * Command handler for the startup-roadmap setup command: delegates the

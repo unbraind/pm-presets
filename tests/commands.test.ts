@@ -1,3 +1,5 @@
+import { manifestPresetHarness, silenceCommandLogs } from "./support/harness.ts";
+import { tempWorkspace } from "./support/workspace.ts";
 /**
  * Behavioural tests for the unified presets commands registered by the extension.
  * Imports the TypeScript sources directly so coverage is measured on the lines
@@ -5,51 +7,20 @@
  */
 
 import assert from "node:assert/strict";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
-import { createExtensionTestHarness, type ExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
-import type { CommandHandlerContext, ExtensionCapability } from "@unbrained/pm-cli/sdk/authoring";
+import type { CommandHandlerContext } from "@unbrained/pm-cli/sdk/authoring";
 import { PmClient } from "@unbrained/pm-cli/sdk";
 
 import mod from "../src/index.ts";
 
-const MANIFEST_CAPABILITIES: readonly ExtensionCapability[] = (
-  JSON.parse(
-    readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "manifest.json"), "utf8"),
-  ) as { capabilities: ExtensionCapability[] }
-).capabilities;
-
-let cachedHarness: Promise<ExtensionTestHarness> | undefined;
-
-/** Activate pm-presets through pm's real extension loader, once per test process. */
-function activatePresets(): Promise<ExtensionTestHarness> {
-  cachedHarness ??= (async () => {
-    const harness = await createExtensionTestHarness(mod, {
-      name: "pm-presets",
-      capabilities: MANIFEST_CAPABILITIES,
-    });
-    assert.deepEqual(harness.activation.failed, [], "extension activation must not fail");
-    return harness;
-  })();
-  return cachedHarness;
-}
+const activatePresets = manifestPresetHarness();
 
 /** Create an initialized temp pm root and delete it after the test. */
 async function workspace(t: TestContext): Promise<string> {
-  const root = mkdtempSync(join(tmpdir(), "pm-presets-cmd-"));
-  const pmDir = join(root, ".agents", "pm");
-  await new PmClient({ pmRoot: pmDir, cwd: root, noExtensions: true }).init();
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { pmRoot: pmDir } = await tempWorkspace(t, "pm-presets-cmd-");
   return pmDir;
 }
 
@@ -261,8 +232,7 @@ test("presets validate returns the clean bundled catalog", async () => {
 test("presets apply writes the preset and optionally seeds", async (t) => {
   const h = await activatePresets();
   const pmDir = await workspace(t);
-  t.mock.method(console, "log", () => {});
-  t.mock.method(console, "warn", () => {});
+  silenceCommandLogs(t);
 
   await h.runCommand({ command: "presets apply", args: ["indie-dev"], pmRoot: pmDir });
   const settings = JSON.parse(readFileSync(join(pmDir, "settings.json"), "utf8")) as { id_prefix: string };

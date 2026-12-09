@@ -1,4 +1,3 @@
-/** Derive replacement-owned trees through the host's serializer on isolated synthetic settings. */
 import { createRequire } from "node:module";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

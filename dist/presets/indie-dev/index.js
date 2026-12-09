@@ -1,4 +1,5 @@
-import { applyPreset, storedTemplate, } from "../shared.js";
+import { storedTemplate } from "../template-document.js";
+import { applyPreset, } from "../shared.js";
 /**
  * The settings patch for the indie-dev preset.
  *

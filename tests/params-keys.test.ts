@@ -1,16 +1,19 @@
+import { initClient, tempRoot, tempSdkWorkspace, tempWorkspace } from "./support/workspace.ts";
+import type { SettingDiffEntry } from "../src/diff.ts";
+import type { PresetDefinition } from "../src/catalog.ts";
+import type { ExportedPreset } from "../src/export.ts";
 /** JSON key preservation and prototype integrity across parameter consumers and trackers. */
 import assert from "node:assert/strict";
-import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { PmClient, createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
+import { createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
 import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
 import mod from "../src/index.ts";
 import { presetTemplateEntries, projectPresetDefinition, requirePresetDefinition } from "../src/catalog.ts";
 import { assertResolvedParameterValues, collectSecretSettingPaths, redactSecretValuesDeep, resolveParameterizedPreset, resolveSettingsWithParameters, resolveTemplatesWithParameters, resolveSeedsWithParameters, type PresetParameter } from "../src/params.ts";
-import { applyPreset, mergePresetSettings, runTemplatesShow, storedTemplate, type PresetSettingsPatch, type PresetTemplateMap } from "../src/presets/shared.ts";
+import { applyPreset, mergePresetSettings, runTemplatesShow, storedTemplate, type CreateTemplateOptions, type PresetSettingsPatch, type PresetTemplateMap } from "../src/presets/shared.ts";
 import { readWorkspaceTemplates } from "../src/export.ts";
 import { PRESET_PARAMETERS, PRESET_REGISTRY, type PresetId } from "../src/registry.ts";
 import { SETTINGS, TEMPLATES } from "../src/presets/startup-roadmap/index.ts";
@@ -25,10 +28,15 @@ const descriptor = PRESET_REGISTRY.find(({ id }) => id === "startup-roadmap")!;
 const roadmapSettings: PresetSettingsPatch = SETTINGS;
 const parameters = [{ name: "text", type: "string", required: false, default: "resolved" }, { name: "token", type: "secret", required: false }] as const;
 
+/** Supply an own __proto__ reference, rather than altering the object's prototype. */
+function ownProtoApply(label: string) {
+  return { label, settings: { id_prefix: "safe-", secret_references: Object.fromEntries([["__proto__", "@EXTERNAL_TOKEN"]]) }, templates: {}, nextSteps: [] };
+}
+
 test("legacy apply-lock faults release admission without mutating settings or foreign ownership", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "preset-lock-faults-")); t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "preset-lock-faults-");
   for (const fault of ["permission", "vanished", "timeout"] as const) {
-    const pmRoot = join(root, fault, ".agents", "pm"), client = new PmClient({ pmRoot, noExtensions: true }); await client.init();
+    const pmRoot = join(root, fault, ".agents", "pm"), client = await initClient(pmRoot);
     const nativeSdk = createExtensionCommandSdk(pmRoot, client);
     let mutations = 0;
     const sdk = { ...nativeSdk, mutateWorkspaceSettings: (request: Parameters<typeof nativeSdk.mutateWorkspaceSettings>[0]) => { mutations++; return nativeSdk.mutateWorkspaceSettings(request); } };
@@ -75,7 +83,7 @@ test("property: accepted JSON keys survive substitution and redaction as own dat
   const references = Object.fromEntries(referenceKeys.map((key) => [key, "${param:token}"]));
   const publicData = Object.fromEntries(Object.entries(data).filter(([key]) => key !== "__proto__" && key.length > 0));
   const settings = { ...data, id_prefix: "safe-", secret_references: references } as PresetSettingsPatch;
-  const templates = { "safe.json": storedTemplate("safe", publicData as any) };
+  const templates = { "safe.json": storedTemplate("safe", publicData as unknown as CreateTemplateOptions) };
   const seeds = [{ ...publicData, type: "Task", title: binding }];
   const parts = { settings, templates, seeds };
   const before = JSON.stringify(parts);
@@ -130,15 +138,13 @@ test("property: recursive settings merges never invoke setters or merge inherite
     const result = mergePresetSettings({}, JSON.parse('{"__proto__":{"child":"own-value"}}'), false);
     assert.deepEqual(Object.keys(Object.getOwnPropertyDescriptor(result, "__proto__")!.value), ["child"]);
   } finally {
-    if (prior) Object.defineProperty(Object.prototype, canary, prior); else delete (Object.prototype as any)[canary];
+    if (prior) Object.defineProperty(Object.prototype, canary, prior); else Reflect.deleteProperty(Object.prototype, canary);
   }
   assert.deepEqual(Object.getOwnPropertyDescriptors(Object.prototype), prototype);
 });
 
 test("native partial applies retain every unowned reference key and append to existing history", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "preset-own-key-partial-")); t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm"), client = new PmClient({ cwd: root, pmRoot, noExtensions: true }); await client.init();
-  const sdk = createExtensionCommandSdk(pmRoot, client);
+  const { root, pmRoot, sdk } = await tempSdkWorkspace(t, "preset-own-key-partial-");
   const refs = Object.fromEntries(referenceKeys.map((key) => [key, "@EXTERNAL_TOKEN"]));
   const context = { command: "test", args: [], options: {}, global: {}, pm_root: pmRoot, sdk };
   const originalLog = console.log; console.log = () => {};
@@ -166,26 +172,24 @@ test("native partial applies retain every unowned reference key and append to ex
       peerRaw = JSON.stringify(settings); writeFileSync(settingsPath, peerRaw);
       return sdk.mutateWorkspaceSettings(request);
     } };
-    await assert.rejects(() => applyPreset({ ...context, sdk: raced }, { label: "Race", settings: { id_prefix: "safe-", secret_references: Object.fromEntries([["__proto__", "@EXTERNAL_TOKEN"]]) }, templates: {}, nextSteps: [] }), { code: "invalid_secret_reference", exitCode: 2 });
+    await assert.rejects(() => applyPreset({ ...context, sdk: raced }, ownProtoApply("Race")), { code: "invalid_secret_reference", exitCode: 2 });
     assert.equal(readFileSync(join(pmRoot, "history", "_workspace.jsonl"), "utf8"), beforeRaceHistory);
     assert.equal(trackerBytes(pmRoot), beforeRaceBytes.replace(beforeRaceRaw, peerRaw));
-    const anotherRoot = join(root, "another", ".agents", "pm"), anotherClient = new PmClient({ pmRoot: anotherRoot, noExtensions: true }); await anotherClient.init();
+    const anotherRoot = join(root, "another", ".agents", "pm"), anotherClient = await initClient(anotherRoot);
     const anotherSdk = createExtensionCommandSdk(anotherRoot, anotherClient);
     const anotherContext = { ...context, pm_root: anotherRoot, sdk: anotherSdk };
     await applyPreset(anotherContext, { label: "Ordinary", settings: { id_prefix: "safe-", secret_references: { deploy: "@EXTERNAL_TOKEN" } }, templates: {}, nextSteps: [] });
     const anotherBefore = trackerBytes(anotherRoot);
     let anotherCalls = 0;
     const anotherCounted = { ...anotherSdk, mutateWorkspaceSettings: (request: Parameters<typeof anotherSdk.mutateWorkspaceSettings>[0]) => { anotherCalls++; return anotherSdk.mutateWorkspaceSettings(request); } };
-    await assert.rejects(() => applyPreset({ ...anotherContext, sdk: anotherCounted }, { label: "Unsupported add", settings: { id_prefix: "safe-", secret_references: Object.fromEntries([["__proto__", "@EXTERNAL_TOKEN"]]) }, templates: {}, nextSteps: [] }), { code: "invalid_secret_reference", exitCode: 2 });
+    await assert.rejects(() => applyPreset({ ...anotherContext, sdk: anotherCounted }, ownProtoApply("Unsupported add")), { code: "invalid_secret_reference", exitCode: 2 });
     assert.equal(anotherCalls, 0);
     assert.equal(trackerBytes(anotherRoot), anotherBefore);
   } finally { console.log = originalLog; }
 });
 
 test("property: SDK commands persist every reference name through settings templates and append-only history", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "preset-own-key-sdk-")); t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm"); const client = new PmClient({ cwd: root, pmRoot, noExtensions: true }); await client.init();
-  const sdk = createExtensionCommandSdk(pmRoot, client);
+  const { pmRoot, sdk } = await tempSdkWorkspace(t, "preset-own-key-sdk-");
   const harness = await createExtensionTestHarness(mod, { name: "pm-presets", capabilities: ["commands", "schema"] });
   assert.deepEqual(harness.activation.failed, []);
   const manifest = PRESET_PARAMETERS["startup-roadmap"] as PresetParameter[];
@@ -218,18 +222,18 @@ test("property: SDK commands persist every reference name through settings templ
         assertNoCredentials(trackerBytes(pmRoot), credentials);
       }
       const before = trackerBytes(pmRoot);
-      const show = (await harness.runCommand({ command: "presets show", args: ["startup-roadmap"], pmRoot, sdk, global: { json } })).result as any;
-      assert.deepEqual(Object.keys(show.settings.secret_references), referenceKeys);
+      const show = (await harness.runCommand({ command: "presets show", args: ["startup-roadmap"], pmRoot, sdk, global: { json } })).result;
+      assert.deepEqual(Object.keys((show as PresetDefinition).settings.secret_references!), referenceKeys);
       for (const [command, args, options] of [["presets diff", ["startup-roadmap"], { param: "token=@PRESET_OWN_KEY_TOKEN" }],
         ["presets", [], { diff: "startup-roadmap", param: "token=@PRESET_OWN_KEY_TOKEN" }]] as const) {
-        const diff = (await harness.runCommand({ command, args: [...args], options, pmRoot, sdk, global: { json } })).result as any;
-        assert.ok(referenceKeys.every((key) => diff.settings.some((entry: any) => entry.path === `secret_references.${key}` && entry.preset === "@PRESET_OWN_KEY_TOKEN")));
+        const diff = (await harness.runCommand({ command, args: [...args], options, pmRoot, sdk, global: { json } })).result;
+        assert.ok(referenceKeys.every((key) => (diff as { settings: SettingDiffEntry[] }).settings.some((entry) => entry.path === `secret_references.${key}` && entry.preset === "@PRESET_OWN_KEY_TOKEN")));
         lines.push(JSON.stringify(diff));
       }
-      const exported = (await harness.runCommand({ command: "presets export", args: ["own-key-copy"], pmRoot, sdk, global: { json } })).result as any;
-      assert.deepEqual(Object.keys(exported.settings.secret_references), referenceKeys);
+      const exported = (await harness.runCommand({ command: "presets export", args: ["own-key-copy"], pmRoot, sdk, global: { json } })).result;
+      assert.deepEqual(Object.keys((exported as ExportedPreset).settings.secret_references!), referenceKeys);
       const shownTemplate = await harness.runCommand({ command: "templates show", args: [template.name], pmRoot, sdk, global: { json } });
-      assert.deepEqual((shownTemplate.result as any).options, expectedOptions);
+      assert.deepEqual((shownTemplate.result as { options: unknown }).options, expectedOptions);
       assert.equal(trackerBytes(pmRoot), before);
     }
     const history = readFileSync(join(pmRoot, "history", "_workspace.jsonl"), "utf8");
@@ -247,9 +251,7 @@ test("property: SDK commands persist every reference name through settings templ
 });
 
 test("legacy template projections and read races refuse before returning or exporting partial data", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "preset-key-read-boundary-")); t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm"), client = new PmClient({ cwd: root, pmRoot, noExtensions: true }); await client.init();
-  const sdk = createExtensionCommandSdk(pmRoot, client);
+  const { pmRoot, sdk } = await tempSdkWorkspace(t, "preset-key-read-boundary-");
   const harness = await createExtensionTestHarness(mod, { name: "pm-presets", capabilities: ["commands", "schema"] });
   const templatePath = join(pmRoot, "templates", "initiative.json"), output = join(pmRoot, "refused-export.json");
   mkdirSync(join(pmRoot, "templates"), { recursive: true });
@@ -269,27 +271,25 @@ test("legacy template projections and read races refuse before returning or expo
   writeFileSync(templatePath, JSON.stringify(storedTemplate("initiative", { body: "safe" })));
   const originalRead = fs.readFileSync;
   for (const fault of [new Error("synthetic-private-read-marker"), "{", '{"options":null}']) {
-    const mock = t.mock.method(fs, "readFileSync", ((file: any, ...args: any[]) => {
+    const mock = t.mock.method(fs, "readFileSync", ((file: unknown, ...args: unknown[]) => {
       if (file === templatePath) { if (fault instanceof Error) throw fault; return fault; }
-      return (originalRead as any)(file, ...args);
-    }) as any);
+      return Reflect.apply(originalRead, fs, [file, ...args]);
+    }) as typeof fs.readFileSync);
     syncBuiltinESMExports();
     try {
       for (const run of [() => runTemplatesShow({ command: "templates show", args: ["initiative"], options: {}, global: {}, pm_root: pmRoot, sdk }), () => readWorkspaceTemplates(pmRoot)]) {
-        await assert.rejects(run, (error: any) => { assert.equal(error.code, "invalid_manifest"); assert.equal(error.exitCode, 2); assert.ok(!String(error).includes("synthetic-private-read-marker")); return true; });
+        await assert.rejects(run, (caught: unknown) => { const error = caught as { code: string; exitCode: number; remedy: string }; assert.equal(error.code, "invalid_manifest"); assert.equal(error.exitCode, 2); assert.ok(!String(error).includes("synthetic-private-read-marker")); return true; });
       }
     } finally { mock.mock.restore(); syncBuiltinESMExports(); }
   }
 });
 
 test("native template inventory lookups never inherit phantom builtin names", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "preset-own-template-name-")); t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm"), client = new PmClient({ cwd: root, pmRoot, noExtensions: true }); await client.init();
-  const sdk = createExtensionCommandSdk(pmRoot, client);
+  const { pmRoot, sdk } = await tempSdkWorkspace(t, "preset-own-template-name-");
   const context = { command: "templates show", args: [], options: {}, global: {}, pm_root: pmRoot, sdk };
   const before = trackerBytes(pmRoot);
   for (const name of referenceKeys.filter((key) => /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(key))) {
-    await assert.rejects(() => runTemplatesShow({ ...context, args: [name] }), (error: any) => error.exitCode === 3);
+    await assert.rejects(() => runTemplatesShow({ ...context, args: [name] }), (caught: unknown) => { const error = caught as { code: string; exitCode: number; remedy: string }; return error.exitCode === 3; });
   }
   assert.equal(trackerBytes(pmRoot), before);
   mkdirSync(join(pmRoot, "templates"), { recursive: true });
@@ -300,8 +300,7 @@ test("native template inventory lookups never inherit phantom builtin names", as
 });
 
 test("property: stack reconstruction never traverses inherited prototypes and refuses lossy host normalization", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "preset-own-key-stack-")); t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm"); const client = new PmClient({ cwd: root, pmRoot, noExtensions: true }); await client.init();
+  const { pmRoot, client } = await tempWorkspace(t, "preset-own-key-stack-");
   const before = trackerBytes(pmRoot), sdk = createExtensionCommandSdk(pmRoot, client);
   const rootDescriptor = Object.getOwnPropertyDescriptor(SETTINGS, "__proto__");
   const refsDescriptor = Object.getOwnPropertyDescriptor(SETTINGS, "secret_references");
@@ -311,16 +310,16 @@ test("property: stack reconstruction never traverses inherited prototypes and re
     roadmapSettings.secret_references = Object.fromEntries(referenceKeys.map((key) => [key, "@KEY_TOKEN"]));
     // The pinned host's typed preview omits extension settings. Its existing
     // canonical check must refuse rather than claiming those values survived.
-    let refusal: any;
+    let refusal: { code: string; exitCode: number } | undefined;
     try { await planPresetStack(pmRoot, sdk, { selections: [{ preset: "startup-roadmap", templates: false }] }); }
-    catch (error) { refusal = error; }
+    catch (error) { refusal = error as typeof refusal; }
     assert.deepEqual(Object.getOwnPropertyDescriptor(Object.prototype, canary), prior);
     assert.equal(refusal?.code, "normalization_conflict");
-    assert.equal(refusal.exitCode, 2);
+    assert.equal(refusal?.exitCode, 2);
     assert.equal(trackerBytes(pmRoot), before);
   } finally {
-    if (prior) Object.defineProperty(Object.prototype, canary, prior); else delete (Object.prototype as any)[canary];
-    if (rootDescriptor) Object.defineProperty(SETTINGS, "__proto__", rootDescriptor); else delete (SETTINGS as any).__proto__;
+    if (prior) Object.defineProperty(Object.prototype, canary, prior); else Reflect.deleteProperty(Object.prototype, canary);
+    if (rootDescriptor) Object.defineProperty(SETTINGS, "__proto__", rootDescriptor); else Reflect.deleteProperty(SETTINGS, "__proto__");
     if (refsDescriptor) Object.defineProperty(SETTINGS, "secret_references", refsDescriptor); else delete roadmapSettings.secret_references;
   }
 });

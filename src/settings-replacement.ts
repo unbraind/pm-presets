@@ -1,4 +1,5 @@
 /** Derive replacement-owned trees through the host's serializer on isolated synthetic settings. */
+import type * as Host from "@unbrained/pm-cli/sdk";
 import { createRequire } from "node:module";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -14,7 +15,7 @@ export async function replacementSettings(patch: PresetSettingsPatch): Promise<R
   let result: Record<string, unknown> | undefined;
   let failure: ParameterRefusal | undefined;
   try {
-    const sdk = createRequire(import.meta.url)(resolveSimulationSdk([import.meta.url, process.argv[1]])) as typeof import("@unbrained/pm-cli/sdk");
+    const sdk = createRequire(import.meta.url)(resolveSimulationSdk([import.meta.url, process.argv[1]])) as typeof Host;
     const client = new sdk.PmClient({ pmRoot: scratch, noExtensions: true });
     // The scratch tracker is public normalization state: a fixed prefix keeps
     // caller-controlled values (including sensitive legacy prefixes) out of

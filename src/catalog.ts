@@ -97,14 +97,6 @@ interface RawPreset {
   itemTypes?: readonly { name: string; aliases?: string[]; options?: Array<{ key: string; values?: string[] }> }[];
 }
 
-/** The resolved-input shape {@link resolveRawPreset} requires: parameters normalized. */
-interface RawPresetInput {
-  settings: PresetSettingsPatch;
-  templates: PresetTemplateMap;
-  parameters: PresetParameterManifest;
-  itemTypes?: readonly { name: string; aliases?: string[]; options?: Array<{ key: string; values?: string[] }> }[];
-}
-
 /**
  * Raw exports keyed by the closed {@link PresetId} union.
  *
@@ -137,7 +129,7 @@ const RAW_PRESETS: Record<PresetId, RawPreset> = {
  * demands full answers and refuses on unanswered parameters.
  */
 function resolveRawPreset(
-  raw: RawPresetInput,
+  raw: RawPreset,
   supplied?: Readonly<Record<string, string>>,
 ): { settings: PresetSettingsPatch; templates: PresetTemplateMap; parameterViews: PresetParameterView[] } {
   const manifest = raw.parameters;
@@ -167,7 +159,7 @@ function resolveRawPreset(
  */
 export function projectPresetDefinition(
   descriptor: PresetDescriptor,
-  raw: RawPresetInput,
+  raw: RawPreset,
   supplied?: Readonly<Record<string, string>>,
 ): PresetDefinition {
   const resolved = resolveRawPreset(raw, supplied);

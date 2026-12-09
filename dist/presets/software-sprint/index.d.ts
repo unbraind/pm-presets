@@ -25,10 +25,10 @@ export declare const SETTINGS: {
  * needs.
  */
 export declare const TEMPLATES: {
-    "bug.json": import("../shared.ts").StoredCreateTemplateDocument;
-    "epic.json": import("../shared.ts").StoredCreateTemplateDocument;
-    "feature.json": import("../shared.ts").StoredCreateTemplateDocument;
-    "task.json": import("../shared.ts").StoredCreateTemplateDocument;
+    "bug.json": import("../template-document.ts").StoredCreateTemplateDocument;
+    "epic.json": import("../template-document.ts").StoredCreateTemplateDocument;
+    "feature.json": import("../template-document.ts").StoredCreateTemplateDocument;
+    "task.json": import("../template-document.ts").StoredCreateTemplateDocument;
 };
 /**
  * Command handler for the software-sprint setup command: delegates the

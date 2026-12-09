@@ -1,8 +1,9 @@
+import { silenceCommandLogs } from "./support/harness.ts";
+import { initClient, tempRoot } from "./support/workspace.ts";
 import { testDepth } from "./support/depth.ts";
 /** Adversarial native-write oracles for every managed seed field and command surface. */
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { PmClient, createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
@@ -41,9 +42,8 @@ test("property: every template field contributes to both synchronization verdict
 });
 
 test("property: desired seed fields equal independently created native artifacts", async (t) => {
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-native-seeds-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const client = new PmClient({ pmRoot: root, noExtensions: true }); await client.init();
+  const root = tempRoot(t, "preset-native-seeds-");
+  const client = await initClient(root);
   await client.schemaAddType("WorkUnit", { alias: ["work"] });
   const types = await readSeedTypes(root, client);
   assert.deepEqual(await readSeedTypes(root), types);
@@ -81,8 +81,7 @@ test("property: desired seed fields equal independently created native artifacts
 });
 
 test("all seed command writers and strict diff renderers share native normalization", async (t) => {
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-seed-commands-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "preset-seed-commands-");
   const harness = await createExtensionTestHarness(mod, { name: "pm-presets", capabilities: ["commands", "schema"] });
   const original = structuredClone(PRESET_SEEDS);
   t.after(() => { for (const [id, seeds] of Object.entries(original)) PRESET_SEEDS[id] = seeds; });
@@ -90,10 +89,9 @@ test("all seed command writers and strict diff renderers share native normalizat
     seed.type = seed.type.toLowerCase(); seed.title = ` \u2003${seed.title} `;
     seed.priority = "MEDIUM"; seed.tags = '["Review","review","ALPHA"]'; seed.body = `\n\n${seed.body}\n\n`;
   }
-  const saved = [console.log, console.warn, console.error]; console.log = console.warn = console.error = () => {};
-  t.after(() => { [console.log, console.warn, console.error] = saved; });
+  silenceCommandLogs(t, true);
   for (const preset of Object.keys(PRESET_SEEDS)) {
-    const pmRoot = join(root, preset), client = new PmClient({ pmRoot, noExtensions: true }); await client.init();
+    const pmRoot = join(root, preset), client = await initClient(pmRoot);
     const definition = requirePresetDefinition(preset);
     for (const type of definition.itemTypes) await client.schemaAddType(type.name);
     for (const command of ["presets apply", definition.command]) {

@@ -1,7 +1,8 @@
+import { stagePackageFixture } from "../support/process-fixtures.ts";
 /** Reproduce saved-hardening behavioral reverts exclusively in disposable package copies. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { ACCEPTANCE_TEST_NAMES, assertNamedResults } from "./revert-evidence.ts";
@@ -27,16 +28,13 @@ const mutations = [
   { name: "template payload aliases caller state", file: "src/desired-state.ts", testName: ACCEPTANCE_TEST_NAMES[1], from: "const templates = structuredClone(checked.templates!);", to: "const templates = sourceTemplates;" },
   { name: "seed payload aliases caller state", file: "src/desired-state.ts", testName: ACCEPTANCE_TEST_NAMES[1], from: "const seedItems = checked.seeds === undefined ? undefined : structuredClone(checked.seeds);", to: "const seedItems = sourceSeeds;" },
   { name: "ownership record aliases caller state", file: "src/desired-state.ts", testName: ACCEPTANCE_TEST_NAMES[1], from: "const record = sourceRecord === undefined ? undefined : structuredClone(sourceRecord);", to: "const record = sourceRecord;" },
-  { name: "selected catalog membership guard removed", file: "src/presets/shared.ts", testName: ACCEPTANCE_TEST_NAMES[2], from: 'if (withSeeds && !(await import("../registry.ts")).PRESET_REGISTRY.some(({ id }) => id === presetId))', to: "if (false)" },
+  { name: "selected catalog membership guard removed", file: "src/presets/shared.ts", testName: ACCEPTANCE_TEST_NAMES[2], from: 'if (withSeeds && !PRESET_REGISTRY.some(({ id }) => id === presetId))', to: "if (false)" },
   { name: "replacement privacy guard removed", file: "src/diff.ts", testName: ACCEPTANCE_TEST_NAMES[3], from: 'if (replace && [...secretPaths].some((name) => /^(governance|validation|testing)(?:\\.|$)/.test(name)))', to: "if (false)" },
   { name: "seed identifier privacy guard removed", file: "src/diff.ts", testName: ACCEPTANCE_TEST_NAMES[3], from: 'if (includeSeeds && [...secretPaths].some((name) => /^id_prefix(?:\\.|$)/.test(name)))', to: "if (false)" },
 ];
 
 try {
-  cpSync(join(repo, "src"), join(root, "src"), { recursive: true });
-  mkdirSync(join(root, "tests/fixtures"), { recursive: true });
-  for (const file of ["package.json", testFile, "tests/fixtures/params-secret-oracle.ts", "tests/fixtures/revert-evidence.ts"]) cpSync(join(repo, file), join(root, file));
-  symlinkSync(realpathSync(join(repo, "node_modules")), join(root, "node_modules"), process.platform === "win32" ? "junction" : "dir");
+  stagePackageFixture(repo, root, ["src", "package.json", "tests/fixtures/params-secret-oracle.ts", "tests/fixtures/revert-evidence.ts", testFile, "tests/support/workspace.ts", "tests/support/harness.ts"]);
   const baselineCount = assertNamedResults(run(), ACCEPTANCE_TEST_NAMES);
   console.log(`baseline: ${baselineCount}/${ACCEPTANCE_TEST_NAMES.length} acceptance tests pass`);
   for (const mutation of mutations) {

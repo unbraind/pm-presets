@@ -38,7 +38,7 @@
   "scripts": {
     "build": "tsc",
     "prepack": "npm run build",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
     "check": "npm run typecheck",
     "docstring": "node scripts/docstring-gate.ts",
     "build:test": "tsc -p tsconfig.test.json",
@@ -48,7 +48,7 @@
     "changelog": "npm run --silent pm-changelog:package -- generate --dependency-updates --mode replace --output CHANGELOG.md --release-version-from-package --date-from-version --all-release-tags --item-url-base https://github.com/unbraind/pm-presets/blob/main/.agents/pm --respect-item-release --exclude-tag upstream --exclude-tag upstream:unresolved --pm-arg=--output-budget --pm-arg=unbounded --pm-arg=--output-limit --pm-arg=unbounded --include-empty",
     "changelog:full": "npm run --silent pm-changelog:package -- generate --dependency-updates --mode replace --output CHANGELOG.md --all-release-tags --release-version-from-package --date-from-version --item-url-base https://github.com/unbraind/pm-presets/blob/main/.agents/pm --respect-item-release --exclude-tag upstream --exclude-tag upstream:unresolved --pm-arg=--output-budget --pm-arg=unbounded --pm-arg=--output-limit --pm-arg=unbounded --include-empty",
     "changelog:check": "npm run --silent pm-changelog:package -- check --dependency-updates --mode replace --output CHANGELOG.md --all-release-tags --release-version-from-package --date-from-version --item-url-base https://github.com/unbraind/pm-presets/blob/main/.agents/pm --respect-item-release --exclude-tag upstream --exclude-tag upstream:unresolved --check --pm-arg=--output-budget --pm-arg=unbounded --pm-arg=--output-limit --pm-arg=unbounded --include-empty",
-    "release:check": "npm run check && npm run lint && npm run docstring && npm run coverage && npm run audit:prod && npm run pack:dry-run && npm run verify:closeout-attribution && npm run changelog:check && npm run verify:release-publish-attestation && npm run verify:release-changelog-date",
+    "release:check": "npm run check && npm run lint && npm run duplication && npm run docstring && npm run coverage && npm run audit:prod && npm run pack:dry-run && npm run verify:closeout-attribution && npm run changelog:check && npm run verify:release-publish-attestation && npm run verify:release-changelog-date",
     "prepublishOnly": "npm run release:check && npm run changelog:check:release",
     "release:notes": "npm run --silent pm-changelog:package -- generate --dependency-updates --stdout --since-previous-tag --until-release-tag --release-version-from-package --date-from-version --item-url-base https://github.com/unbraind/pm-presets/blob/main/.agents/pm --respect-item-release --exclude-tag upstream --exclude-tag upstream:unresolved --github-step-summary --pm-arg=--output-budget --pm-arg=unbounded --pm-arg=--output-limit --pm-arg=unbounded --include-empty",
     "pm-changelog:package": "node --input-type=module --eval \"import { spawnSync } from 'node:child_process'; import { existsSync, realpathSync } from 'node:fs'; import { createRequire } from 'node:module'; import { resolve } from 'node:path'; import { parseArgs } from 'node:util'; const [mode, ...args] = process.argv.slice(1); const { values, tokens } = parseArgs({ args, strict: false, allowPositionals: true, tokens: true, options: { 'pm-root': { type: 'string' }, 'pm-cwd': { type: 'string' } } }); const rootTokens = tokens.filter(token => token.kind === 'option' && token.name === 'pm-root').flatMap(token => token.inlineValue ? [token.index] : [token.index, token.index + 1]); const cliArgs = args.filter((_, index) => !rootTokens.includes(index)); const tracker = resolve(values['pm-cwd'] ?? '.', values['pm-root'] ?? '.agents/pm'); const require = createRequire(import.meta.url); const cli = require.resolve('pm-changelog/cli'); const { changelogItemReader } = require('./package.json'); const reader = ['--input-type=module', '--eval', changelogItemReader.join(String.fromCharCode(10)), '--'].map(arg => '--pm-arg=' + arg); const child = spawnSync(process.execPath, [mode === 'check' ? 'scripts/check-changelog.ts' : cli, ...reader, ...cliArgs, '--pm-bin', process.execPath], { stdio: 'inherit', env: { ...process.env, PM_PATH: existsSync(tracker) ? realpathSync.native(tracker) : tracker, PM_PRESETS_CHANGELOG_PACKAGE: resolve('package.json') } }); if (child.error) throw child.error; process.exitCode = child.status ?? 1;\" --",
@@ -57,7 +57,8 @@
     "coverage": "npm run build && npm run build:test && node scripts/coverage-gate.ts",
     "verify:release-publish-attestation": "node scripts/verify-release-publish-attestation.ts",
     "verify:release-changelog-date": "node scripts/verify-release-changelog-date.ts",
-    "lint": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
+    "lint": "node scripts/lint.ts",
+    "duplication": "node scripts/duplication-gate.ts",
     "verify:closeout-attribution": "node scripts/verify-closeout-attribution.ts",
     "closeout:check": "npm run verify:closeout-attribution && npm run changelog:full -- --no-pending-release",
     "changelog:check:release": "npm run --silent pm-changelog:package -- generate --dependency-updates --mode replace --output CHANGELOG.md --all-release-tags --release-version-from-package --date-from-version --item-url-base https://github.com/unbraind/pm-presets/blob/main/.agents/pm --respect-item-release --exclude-tag upstream --exclude-tag upstream:unresolved --check --pm-arg=--output-budget --pm-arg=unbounded --pm-arg=--output-limit --pm-arg=unbounded --include-empty"
@@ -87,8 +88,12 @@
     "@unbrained/pm-cli": ">=2026.10.25"
   },
   "devDependencies": {
+    "@babel/eslint-parser": "8.1.5",
+    "@babel/plugin-syntax-typescript": "8.1.5",
     "@types/node": "^26.2.0",
     "@unbrained/pm-cli": "2026.11.30",
+    "eslint": "10.16.0",
+    "jscpd": "5.4.3",
     "pm-changelog": "2026.11.27",
     "pm-ops": "2026.11.27",
     "typescript": "^7.0.2",
@@ -175,11 +180,16 @@
   "publishConfig": {
     "access": "public"
   },
+  "duplicationGate": {
+    "threshold": 0,
+    "minTokens": 50
+  },
   "coverageGate": {
     "sources": [
       "src",
       "scripts/prepare-merge-driver.ts",
-      "scripts/docstring-gate.ts"
+      "scripts/docstring-gate.ts",
+      "scripts/main-invocation.ts"
     ],
     "tests": [
       "tests/*.test.ts"

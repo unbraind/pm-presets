@@ -1,3 +1,4 @@
+import { silenceCommandLogs } from "./support/harness.ts";
 import { testDepth } from "./support/depth.ts";
 /**
  * params-property.test.ts — seeded model-based property test for the parameter
@@ -16,7 +17,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test, { type TestContext } from "node:test";
+import test from "node:test";
 
 import { createExtensionCommandSdk, loadCreateTemplateOptions, PmClient, readSettings, runTemplatesList } from "@unbrained/pm-cli/sdk";
 import type { CommandHandlerContext } from "@unbrained/pm-cli/sdk/authoring";
@@ -369,8 +370,7 @@ test("concurrent parameterized applies on one non-git tracker stay consistent wi
   const client = new PmClient({ pmRoot: pmDir, cwd: root, noExtensions: true });
   await client.init();
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  t.mock.method(console, "log", () => {});
-  t.mock.method(console, "warn", () => {});
+  silenceCommandLogs(t);
   const left = randomKey(mulberry32(SEED ^ 0x1234)) + "aa";
   const right = randomKey(mulberry32(SEED ^ 0x5678)) + "bb";
   const outcomes = await Promise.allSettled([

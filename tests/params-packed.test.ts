@@ -1,9 +1,9 @@
+import { tempRoot } from "./support/workspace.ts";
 import { testTime } from "./support/depth.ts";
 /** Packed commands protect defaults and secrets under both supported runtimes and renderers. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { verifyLockInterleavings } from "./fixtures/params-lock-scenario.ts";
@@ -11,13 +11,30 @@ import { assertNoCredentials, secretCorpus, trackerBytes } from "./fixtures/para
 import { PmClient } from "@unbrained/pm-cli/sdk";
 import { packedArchiveFilename } from "./fixtures/npm-pack.ts";
 
-test("packed applies and both strict diff forms agree on complete artifacts under Node and Bun", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "preset-artifacts-packed-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const consumerEnv = { ...process.env, NODE_V8_COVERAGE: "", PM_AUTHOR: "packed-artifact-test", PM_TELEMETRY_DISABLED: "1", DO_NOT_TRACK: "1" };
-  const packed = spawnSync("npm", ["pack", "--ignore-scripts", "--pack-destination", root, "--json"], { encoding: "utf8", env: consumerEnv });
+/** Pack the current build without mutating the source workspace. */
+function packPreset(root: string, env: NodeJS.ProcessEnv): string {
+  const packed = spawnSync("npm", ["pack", "--ignore-scripts", "--pack-destination", root, "--json"], { encoding: "utf8", env });
   assert.equal(packed.status, 0, packed.stderr);
-  const archive = join(root, packedArchiveFilename(packed.stdout));
+  return join(root, packedArchiveFilename(packed.stdout));
+}
+
+/** Read the renderer-independent synchrony field from a successful packed command. */
+function assertPackedInSync(run: (args: string[]) => string, preset: string, options: string[] = []): void {
+  assert.equal(JSON.parse(run(["presets", "diff", preset, ...options, "--strict", "--json"])).inSync, true);
+}
+
+/** Preserve the per-entrypoint ordering while exercising both renderer modes. */
+function* packedCommandCases(entryPoints: readonly string[][]) {
+  for (const [index, args] of entryPoints.entries()) {
+    const command = args[0].endsWith("-setup") ? args : ["presets", ...args];
+    for (const json of [[], ["--json"]]) yield [index, command, json] as const;
+  }
+}
+
+test("packed applies and both strict diff forms agree on complete artifacts under Node and Bun", async (t) => {
+  const root = tempRoot(t, "preset-artifacts-packed-");
+  const consumerEnv = { ...process.env, NODE_V8_COVERAGE: "", PM_AUTHOR: "packed-artifact-test", PM_TELEMETRY_DISABLED: "1", DO_NOT_TRACK: "1" };
+  const archive = packPreset(root, consumerEnv);
   const cli = resolve("node_modules/@unbrained/pm-cli/dist/cli.js");
   const runtimes = [process.execPath];
   if (spawnSync("bun", ["--version"], { encoding: "utf8" }).status === 0) runtimes.push("bun");
@@ -42,7 +59,7 @@ test("packed applies and both strict diff forms agree on complete artifacts unde
     // manually persisted schema fixture. Their complete seed state must agree.
     for (const preset of ["startup-roadmap", "kanban", "agent-workflow"]) {
       run(["presets", "apply", preset, "--with-seeds", "--force", "--replace"]);
-      assert.equal(JSON.parse(run(["presets", "diff", preset, "--strict", "--json"])).inSync, true);
+      assertPackedInSync(run, preset);
     }
     run(["presets", "apply", "startup-roadmap", "--param", "projectKey=alpha", "--force"]);
     const before = trackerBytes(pmRoot);
@@ -52,7 +69,7 @@ test("packed applies and both strict diff forms agree on complete artifacts unde
       assert.match(run([...command, "--param", "projectKey=beta", "--strict", ...json], 4), /templates\/initiative.json/);
     }
     run(["presets", "apply", "startup-roadmap", "--param", "projectKey=beta", "--force"]);
-    assert.equal(JSON.parse(run(["presets", "diff", "startup-roadmap", "--param", "projectKey=beta", "--strict", "--json"])).inSync, true);
+    assertPackedInSync(run, "startup-roadmap", ["--param", "projectKey=beta"]);
     const template = join(pmRoot, "templates", "initiative.json"), document = JSON.parse(readFileSync(template, "utf8"));
     document.options.body += "\nManual edit";
     writeFileSync(template, JSON.stringify(document));
@@ -61,14 +78,13 @@ test("packed applies and both strict diff forms agree on complete artifacts unde
     const card = join(pmRoot, "cards", `${unrelated}.toon`); assert.ok(existsSync(card));
     writeFileSync(card, "invalid unrelated card");
     run(["presets", "apply", "startup-roadmap", "--param", "projectKey=beta", "--force"]);
-    assert.equal(JSON.parse(run(["presets", "diff", "startup-roadmap", "--param", "projectKey=beta", "--strict", "--json"])).inSync, true);
+    assertPackedInSync(run, "startup-roadmap", ["--param", "projectKey=beta"]);
     assert.ok(run(["presets", "diff", "kanban", "--strict", "--json"], 4).includes(`items/${unrelated}`));
   }
 });
 
 test("packed parameter classes hold for npm/Node and Bun CLI in JSON and TOON on non-git trackers", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "preset-parameters-packed-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "preset-parameters-packed-");
   const pmRoot = join(root, ".agents", "pm");
   await new PmClient({ pmRoot, cwd: root, noExtensions: true }).init();
   // These children load installed dist and host dependencies, outside the
@@ -76,9 +92,7 @@ test("packed parameter classes hold for npm/Node and Bun CLI in JSON and TOON on
   // while source coverage remains measured in this test process and SDK tests.
   const consumerEnv = { ...process.env, NODE_V8_COVERAGE: "" };
   const cli = resolve("node_modules/@unbrained/pm-cli/dist/cli.js");
-  const packed = spawnSync("npm", ["pack", "--ignore-scripts", "--pack-destination", root, "--json"], { encoding: "utf8", env: consumerEnv });
-  assert.equal(packed.status, 0, packed.stderr);
-  const archive = join(root, packedArchiveFilename(packed.stdout));
+  const archive = packPreset(root, consumerEnv);
   const install = spawnSync(process.execPath, [cli, "--path", pmRoot, "package", "install", archive, "--project"], { cwd: root, encoding: "utf8", env: consumerEnv, timeout: testTime(60_000) });
   assert.equal(install.status, 0, install.stderr + install.stdout);
   const entry = join(pmRoot, "extensions", "pm-presets", "dist", "presets", "startup-roadmap", "index.js");
@@ -105,7 +119,19 @@ test("packed parameter classes hold for npm/Node and Bun CLI in JSON and TOON on
   if (bun.status === 0) runtimes.push("bun");
   else t.diagnostic("Bun unavailable; npm/Node packed consumer verified; Bun remains an external gate.");
   const credentials = secretCorpus();
+  const referenceEnv = { ...consumerEnv, HOME: root, USERPROFILE: root, XDG_CONFIG_HOME: root,
+    PM_TELEMETRY_DISABLED: "1", PM_SENTRY_DISABLED: "1", DO_NOT_TRACK: "1" };
   for (const runtime of runtimes) {
+    /** Run the packed host using the exact environment and argument suffix for this case. */
+    function invoke(args: readonly string[], env: NodeJS.ProcessEnv) {
+      return spawnSync(runtime, [cli, "--path", pmRoot, ...args], { cwd: root, encoding: "utf8", env, timeout: testTime(60_000) });
+    }
+    /** Assert a successful command also keeps every credential off the streams and disk. */
+    function assertPrivateSuccess(args: readonly string[], env: NodeJS.ProcessEnv): void {
+      const result = invoke(args, env);
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      assertNoCredentials(result.stdout + result.stderr + trackerBytes(pmRoot), credentials);
+    }
     /** Invoke the actual installed parser/renderer with isolated user state. */
     function run(args: string[]) {
       const result = spawnSync(runtime, [cli, "--path", pmRoot, ...(args[0].endsWith("-setup") ? args : ["presets", ...args])], { cwd: root, encoding: "utf8", timeout: testTime(60_000),
@@ -118,8 +144,7 @@ test("packed parameter classes hold for npm/Node and Bun CLI in JSON and TOON on
     // parameters must refuse them before an export can create a tracked file.
     for (const json of [[], ["--json"]]) {
       for (const args of [["--list"], ["--custom", "refused-copy", "--output", join(pmRoot, "refused-copy.json")]]) {
-        const result = spawnSync(runtime, [cli, "--path", pmRoot, "presets", ...args, "--param", `token=${credentials[0]}`, ...json], { cwd: root, encoding: "utf8", timeout: testTime(60_000),
-          env: { ...consumerEnv, HOME: root, USERPROFILE: root, XDG_CONFIG_HOME: root, PM_TELEMETRY_DISABLED: "1", DO_NOT_TRACK: "1" } });
+        const result = invoke(["presets", ...args, "--param", `token=${credentials[0]}`, ...json], referenceEnv);
         assert.equal(result.status, 2, "unused parameter inputs must refuse before dispatch");
         assert.match(result.stdout + result.stderr, /invalid_param_flag/);
         assertNoCredentials(result.stdout + result.stderr + trackerBytes(pmRoot), credentials);
@@ -135,18 +160,12 @@ test("packed parameter classes hold for npm/Node and Bun CLI in JSON and TOON on
       ["apply", "startup-roadmap"], ["apply", "indie-dev"],
       ["diff", "startup-roadmap"], ["--diff", "startup-roadmap"],
     ];
-    for (const [index, args] of entryPoints.entries()) {
-      for (const json of [[], ["--json"]]) {
-        const command = args[0].endsWith("-setup") ? args : ["presets", ...args];
-        const output = spawnSync(runtime, [cli, "--path", pmRoot, ...command, "--params-file", index % 2 ? root : invalid, ...json], {
-          cwd: root, encoding: "utf8", timeout: testTime(60_000),
-          env: { ...consumerEnv, HOME: root, USERPROFILE: root, XDG_CONFIG_HOME: root, PM_TELEMETRY_DISABLED: "1", DO_NOT_TRACK: "1" },
-        });
+    for (const [index, command, json] of packedCommandCases(entryPoints)) {
+        const output = invoke([...command, "--params-file", index % 2 ? root : invalid, ...json], referenceEnv);
         assert.equal(output.status, 2, output.stdout + output.stderr);
         assert.match(output.stdout + output.stderr, /invalid_params_file/);
         assert.ok(!/ENOENT|EISDIR|ENOTDIR/.test(output.stdout + output.stderr));
         assert.equal(readFileSync(settingsFile, "utf8"), before);
-      }
     }
     writeFileSync(entry, fixture);
     // A literal external reference is a secret-capable destination even when
@@ -164,8 +183,7 @@ test("packed parameter classes hold for npm/Node and Bun CLI in JSON and TOON on
             legacy.secret_references = { deploy: variant % 2 ? { nested: [credential] } : credential };
             writeFileSync(settingsFile, JSON.stringify(legacy));
             const trackerBefore = trackerBytes(pmRoot);
-            const output = spawnSync(runtime, [cli, "--path", pmRoot, "presets", ...args, ...json], { cwd: root, encoding: "utf8", timeout: testTime(60_000),
-              env: { ...consumerEnv, HOME: root, USERPROFILE: root, XDG_CONFIG_HOME: root, PM_TELEMETRY_DISABLED: "1", DO_NOT_TRACK: "1" } });
+            const output = invoke(["presets", ...args, ...json], referenceEnv);
             assert.equal(output.status, 0, "static-reference diff must remain available for legacy values");
             assertNoCredentials(output.stdout + output.stderr, credentials);
             assert.ok((output.stdout + output.stderr).includes("@NEW_STATIC_TOKEN"));
@@ -223,19 +241,16 @@ test("packed parameter classes hold for npm/Node and Bun CLI in JSON and TOON on
       appendFileSync(registryFile, `\nPRESET_PARAMETERS[${JSON.stringify(id)}].push({ name: "token", type: "secret", required: false });\n`);
     }
     try {
-      for (const [index, args] of entryPoints.entries()) {
-        for (const json of [[], ["--json"]]) {
-          const command = args[0].endsWith("-setup") ? args : ["presets", ...args];
+      for (const [index, command, json] of packedCommandCases(entryPoints)) {
           const credential = credentials[index % credentials.length];
           const paramsFile = join(root, "secret-params.json");
           writeFileSync(paramsFile, JSON.stringify({ token: credential }));
           const supplied = json.length ? ["--params-file", paramsFile] : ["--param", `token=${credential}`];
-          const result = spawnSync(runtime, [cli, "--path", pmRoot, ...command, ...supplied, ...json], { cwd: root, encoding: "utf8", env, timeout: testTime(60_000) });
+          const result = invoke([...command, ...supplied, ...json], env);
           assert.equal(result.status, 2, "literal credentials must refuse on every parameter-bearing command");
           assert.match(result.stdout + result.stderr, /invalid_secret_reference/);
           assertNoCredentials(result.stdout + result.stderr + trackerBytes(pmRoot), credentials);
           assert.equal(readFileSync(settingsFile, "utf8"), before);
-        }
       }
       for (const json of [[], ["--json"]]) {
         const commands = [["presets", "list"], ["presets", "--list"], ["presets", "show", "startup-roadmap"], ["presets", "validate"],
@@ -245,9 +260,7 @@ test("packed parameter classes hold for npm/Node and Bun CLI in JSON and TOON on
           ...entryPoints.slice(0, 7).map((args) => [...args, "--dry-run", "--force", "--param", "token=@PRESET_PACKED_TOKEN"])];
         for (const [index, command] of commands.entries()) {
           env.PRESET_PACKED_TOKEN = credentials[index % credentials.length];
-          const result = spawnSync(runtime, [cli, "--path", pmRoot, ...command, ...json], { cwd: root, encoding: "utf8", env, timeout: testTime(60_000) });
-          assert.equal(result.status, 0, result.stdout + result.stderr);
-          assertNoCredentials(result.stdout + result.stderr + trackerBytes(pmRoot), credentials);
+          assertPrivateSuccess([...command, ...json], env);
         }
       }
       assert.equal(readFileSync(settingsFile, "utf8"), before);
@@ -255,9 +268,7 @@ test("packed parameter classes hold for npm/Node and Bun CLI in JSON and TOON on
       // non-git seeds and append-only settings history must stay reference-only.
       for (const credential of credentials) {
         env.PRESET_PACKED_TOKEN = credential;
-        const result = spawnSync(runtime, [cli, "--path", pmRoot, "presets", "apply", "startup-roadmap", "--with-seeds", "--force", "--param", "token=@PRESET_PACKED_TOKEN"], { cwd: root, encoding: "utf8", env, timeout: testTime(60_000) });
-        assert.equal(result.status, 0, result.stdout + result.stderr);
-        assertNoCredentials(result.stdout + result.stderr + trackerBytes(pmRoot), credentials);
+        assertPrivateSuccess(["presets", "apply", "startup-roadmap", "--with-seeds", "--force", "--param", "token=@PRESET_PACKED_TOKEN"], env);
         assert.equal(JSON.parse(readFileSync(settingsFile, "utf8")).secret_references.deploy, "@PRESET_PACKED_TOKEN");
         assert.match(readFileSync(join(pmRoot, "history", "_workspace.jsonl"), "utf8"), /@PRESET_PACKED_TOKEN/);
         const items = (await new PmClient({ pmRoot, cwd: root, noExtensions: true }).listAllComplete()).items;
@@ -272,9 +283,7 @@ test("packed parameter classes hold for npm/Node and Bun CLI in JSON and TOON on
         for (const command of [["templates", "list"], ["templates", "show", "initiative"],
           ["presets", "upgrade", "plan", "--from", vendor1, "--to", vendor2, "--decisions", decisions, "--receipt", receipt, "--generation", `${runtime === "bun" ? "bun" : "node"}-${index}`],
           ["presets", "upgrade", "apply", receipt], ["presets", "upgrade", "rollback", receipt]]) {
-          const result = spawnSync(runtime, [cli, "--path", pmRoot, ...command, ...json], { cwd: root, encoding: "utf8", env, timeout: testTime(60_000) });
-          assert.equal(result.status, 0, result.stdout + result.stderr);
-          assertNoCredentials(result.stdout + result.stderr + trackerBytes(pmRoot), credentials);
+          assertPrivateSuccess([...command, ...json], env);
         }
       }
       const sdkLoader = join(pmRoot, "extensions", "pm-presets", "dist", "sdk-loader.js");
@@ -283,7 +292,7 @@ test("packed parameter classes hold for npm/Node and Bun CLI in JSON and TOON on
       writeFileSync(sdkLoader, loaderSource.replace("export function resolveSimulationSdk(anchors) {", 'export function resolveSimulationSdk(anchors) { throw new Error("synthetic SDK lookup fault");'));
       try {
         for (const json of [[], ["--json"]]) {
-          const result = spawnSync(runtime, [cli, "--path", pmRoot, "roadmap-setup", "--param", `token=${credentials[0]}`, ...json], { cwd: root, encoding: "utf8", env, timeout: testTime(60_000) });
+          const result = invoke(["roadmap-setup", "--param", `token=${credentials[0]}`, ...json], env);
           assert.equal(result.status, 2, "SDK transport faults must preserve the typed refusal result");
           assert.match(result.stdout + result.stderr, /invalid_secret_reference/);
           assertNoCredentials(result.stdout + result.stderr + trackerBytes(pmRoot), credentials);
@@ -296,7 +305,7 @@ test("packed parameter classes hold for npm/Node and Bun CLI in JSON and TOON on
       ]) {
         writeFileSync(entry, source);
         for (const command of [["presets", "apply", "startup-roadmap", "--with-seeds"], ["roadmap-setup"], ["presets", "show", "startup-roadmap", "--json"]]) {
-          const result = spawnSync(runtime, [cli, "--path", pmRoot, ...command, ...(expected === "secret_in_public_prose" && command[1] !== "show" ? ["--param", "token=@PRESET_PACKED_TOKEN"] : [])], { cwd: root, encoding: "utf8", env, timeout: testTime(60_000) });
+          const result = invoke([...command, ...(expected === "secret_in_public_prose" && command[1] !== "show" ? ["--param", "token=@PRESET_PACKED_TOKEN"] : [])], env);
           assert.equal(result.status, 2, result.stdout + result.stderr);
           assert.match(result.stdout + result.stderr, new RegExp(expected));
           if (command[1] === "show") assert.equal(JSON.parse(result.stderr).code, expected);
@@ -323,7 +332,7 @@ test("packed parameter classes hold for npm/Node and Bun CLI in JSON and TOON on
               ["presets", "--diff", "startup-roadmap"], ["presets", "show", "startup-roadmap"]];
             if (destination !== "seeds") commands.push(["roadmap-setup"]);
             for (const command of commands) {
-              const result = spawnSync(runtime, [cli, "--path", pmRoot, ...command, ...json], { cwd: root, encoding: "utf8", env, timeout: testTime(60_000) });
+              const result = invoke([...command, ...json], env);
               assert.equal(result.status, 2, "composed bindings must refuse before output or mutation");
               assert.match(result.stdout + result.stderr, /invalid_value/);
               assertNoCredentials(result.stdout + result.stderr + trackerBytes(pmRoot), credentials);
@@ -341,7 +350,7 @@ test("packed parameter classes hold for npm/Node and Bun CLI in JSON and TOON on
         const invalidBefore = trackerBytes(pmRoot);
         for (const json of [[], ["--json"]]) {
           for (const command of [["presets", "apply", "startup-roadmap", "--param", "token=@PRESET_PACKED_TOKEN"], ["roadmap-setup", "--params-file", keyParams]]) {
-            const result = spawnSync(runtime, [cli, "--path", pmRoot, ...command, ...json], { cwd: root, encoding: "utf8", env, timeout: testTime(60_000) });
+            const result = invoke([...command, ...json], env);
             assert.equal(result.status, 2, "unsupported native keys must refuse before writing");
             assert.match(result.stdout + result.stderr, /invalid_manifest/);
             assert.equal(trackerBytes(pmRoot), invalidBefore);
@@ -351,7 +360,7 @@ test("packed parameter classes hold for npm/Node and Bun CLI in JSON and TOON on
         for (const json of [[], ["--json"]]) {
           for (const command of [["presets", "apply", "startup-roadmap", "--with-seeds", "--force", "--param", "token=@PRESET_PACKED_TOKEN"],
             ["roadmap-setup", "--force", "--params-file", keyParams]]) {
-            const result = spawnSync(runtime, [cli, "--path", pmRoot, ...command, ...json], { cwd: root, encoding: "utf8", env, timeout: testTime(60_000) });
+            const result = invoke([...command, ...json], env);
             assert.equal(result.status, 0, result.stdout + result.stderr);
             const refs = JSON.parse(readFileSync(settingsFile, "utf8")).secret_references;
             assert.deepEqual(refs, Object.fromEntries(ownKeys.map((key) => [key, "@PRESET_PACKED_TOKEN"])));
@@ -362,13 +371,13 @@ test("packed parameter classes hold for npm/Node and Bun CLI in JSON and TOON on
             assertNoCredentials(result.stdout + result.stderr + trackerBytes(pmRoot), credentials);
           }
           const ownBefore = trackerBytes(pmRoot);
-          const absent = spawnSync(runtime, [cli, "--path", pmRoot, "templates", "show", "constructor", ...json], { cwd: root, encoding: "utf8", env, timeout: testTime(60_000) });
+          const absent = invoke(["templates", "show", "constructor", ...json], env);
           assert.equal(absent.status, 3, "template names must come from the own SDK inventory");
           assert.equal(trackerBytes(pmRoot), ownBefore);
           for (const command of [["presets", "show", "startup-roadmap"], ["presets", "diff", "startup-roadmap", "--param", "token=@PRESET_PACKED_TOKEN"],
             ["presets", "--diff", "startup-roadmap", "--param", "token=@PRESET_PACKED_TOKEN"], ["presets", "export", "own-key-copy"],
             ["presets", "--custom", "own-key-copy"], ["templates", "show", "initiative"]]) {
-            const result = spawnSync(runtime, [cli, "--path", pmRoot, ...command, ...json], { cwd: root, encoding: "utf8", env, timeout: testTime(60_000) });
+            const result = invoke([...command, ...json], env);
             assert.equal(result.status, 0, result.stdout + result.stderr);
             assert.ok(result.stdout.includes(command[0] === "templates" ? "constructor" : "__proto__"), "the output must preserve the accepted own key");
             if (json.length) {
@@ -377,7 +386,7 @@ test("packed parameter classes hold for npm/Node and Bun CLI in JSON and TOON on
                 assert.ok(Object.hasOwn(value.options, "constructor"));
                 assert.equal(value.options.constructor, "public-own-data");
               } else if (command[1] === "diff" || command[1] === "--diff") {
-                assert.ok(ownKeys.every((key) => value.settings.some((entry: any) => entry.path === `secret_references.${key}` && entry.preset === "@PRESET_PACKED_TOKEN")));
+                assert.ok(ownKeys.every((key) => value.settings.some((entry: { path: string; preset: unknown }) => entry.path === `secret_references.${key}` && entry.preset === "@PRESET_PACKED_TOKEN")));
               } else {
                 assert.deepEqual(value.settings.secret_references, Object.fromEntries(ownKeys.map((key) => [key, command[1] === "show" ? "${param:token}" : "@PRESET_PACKED_TOKEN"])));
               }
@@ -402,7 +411,7 @@ test("packed parameter classes hold for npm/Node and Bun CLI in JSON and TOON on
           const legacyBefore = trackerBytes(pmRoot), refusedOutput = join(pmRoot, "refused-own-export.json");
           for (const json of [[], ["--json"]]) {
             for (const command of [["presets", "export", "refused-copy", "--output", refusedOutput], ["presets", "--custom", "refused-copy", "--output", refusedOutput], ["templates", "show", "initiative"]]) {
-              const result = spawnSync(runtime, [cli, "--path", pmRoot, ...command, ...json], { cwd: root, encoding: "utf8", env, timeout: testTime(60_000) });
+              const result = invoke([...command, ...json], env);
               assert.equal(result.status, 2, "legacy template loss must refuse instead of producing a partial projection");
               assert.match(result.stdout + result.stderr, /invalid_manifest/);
               assert.ok(!existsSync(refusedOutput));

@@ -1,3 +1,5 @@
+import { captureCommandLogs, presetHarness, silenceCommandLogs } from "./support/harness.ts";
+import { tempWorkspace } from "./support/workspace.ts";
 /**
  * params-cli.test.ts — end-to-end parameter binding behaviour through the real
  * extension harness and real (non-git) pm trackers.
@@ -10,38 +12,18 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 
-import { createExtensionTestHarness, type ExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
 import { PmClient } from "@unbrained/pm-cli/sdk";
 
-import mod from "../src/index.ts";
 
-/** Activate pm-presets through pm's real extension loader, once per process. */
-let cachedHarness: Promise<ExtensionTestHarness> | undefined;
-
-/** Lazily start (or reuse) the shared extension harness. */
-function activatePresets(): Promise<ExtensionTestHarness> {
-  cachedHarness ??= (async () => {
-    const harness = await createExtensionTestHarness(mod, {
-      name: "pm-presets",
-      capabilities: ["commands", "schema"],
-    });
-    assert.deepEqual(harness.activation.failed, []);
-    return harness;
-  })();
-  return cachedHarness;
-}
+const activatePresets = presetHarness();
 
 /** Create an initialized non-git temp pm root and clean it up afterwards. */
 async function workspace(t: TestContext): Promise<string> {
-  const root = mkdtempSync(join(tmpdir(), "pm-presets-params-cli-"));
-  const pmDir = join(root, ".agents", "pm");
-  await new PmClient({ pmRoot: pmDir, cwd: root, noExtensions: true }).init();
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { pmRoot: pmDir } = await tempWorkspace(t, "pm-presets-params-cli-");
   return pmDir;
 }
 
@@ -50,19 +32,17 @@ function readSettings(pmDir: string): Record<string, unknown> {
   return JSON.parse(readFileSync(join(pmDir, "settings.json"), "utf8")) as Record<string, unknown>;
 }
 
+/** Apply the parameterized roadmap using the same preset identity across cases. */
+function applyRoadmap(harness: Awaited<ReturnType<typeof activatePresets>>, pmRoot: string, options: Record<string, unknown>) {
+  return harness.runCommand({ command: "presets apply", args: ["startup-roadmap"], pmRoot, options });
+}
+
 test("one supplied project parameter reaches settings, templates and seeds", async (t) => {
-  const logs: string[] = [];
-  t.mock.method(console, "log", (...args: unknown[]) => logs.push(args.map(String).join(" ")));
-  t.mock.method(console, "warn", () => {});
+  const logs = captureCommandLogs(t);
   const h = await activatePresets();
   const pmDir = await workspace(t);
 
-  await h.runCommand({
-    command: "presets apply",
-    args: ["startup-roadmap"],
-    options: { param: ["projectKey=acme"], withSeeds: true, force: true },
-    pmRoot: pmDir,
-  });
+  await applyRoadmap(h, pmDir, { param: ["projectKey=acme"], withSeeds: true, force: true });
 
   // Settings: the id_prefix occurrence resolved.
   assert.equal(readSettings(pmDir).id_prefix, "acme-");
@@ -85,9 +65,7 @@ test("one supplied project parameter reaches settings, templates and seeds", asy
 });
 
 test("applying without parameters keeps the documented default resolution", async (t) => {
-  const logs: string[] = [];
-  t.mock.method(console, "log", (...args: unknown[]) => logs.push(args.map(String).join(" ")));
-  t.mock.method(console, "warn", () => {});
+  const logs = captureCommandLogs(t);
   const h = await activatePresets();
   const pmDir = await workspace(t);
 
@@ -103,12 +81,7 @@ test("applying without parameters keeps the documented default resolution", asyn
   // The seed dry-run plan resolves with the same defaults.
   const planLogs: string[] = [];
   t.mock.method(console, "log", (...args: unknown[]) => planLogs.push(args.map(String).join(" ")));
-  await h.runCommand({
-    command: "presets apply",
-    args: ["startup-roadmap"],
-    options: { withSeeds: true, dryRun: true },
-    pmRoot: pmDir,
-  });
+  await applyRoadmap(h, pmDir, { withSeeds: true, dryRun: true });
   assert.ok(planLogs.some((line) => line.includes("Define the road first roadmap initiative")));
   assert.ok(!planLogs.some((line) => line.includes("${param:")));
 });
@@ -168,14 +141,8 @@ test("a params file supplies values and colliding or malformed files refuse", as
   writeFileSync(paramsFile, '{"projectKey":"acme"}', "utf8");
   t.after(() => rmSync(paramsFile, { force: true }));
 
-  t.mock.method(console, "log", () => {});
-  t.mock.method(console, "warn", () => {});
-  await h.runCommand({
-    command: "presets apply",
-    args: ["startup-roadmap"],
-    options: { paramsFile },
-    pmRoot: pmDir,
-  });
+  silenceCommandLogs(t);
+  await applyRoadmap(h, pmDir, { paramsFile });
   assert.equal(readSettings(pmDir).id_prefix, "acme-");
 
   // A collision between --param and the file refuses before any write.
@@ -226,14 +193,8 @@ test("diff resolves bindings with the same supplied values as apply", async (t) 
   const h = await activatePresets();
   const pmDir = await workspace(t);
 
-  t.mock.method(console, "log", () => {});
-  t.mock.method(console, "warn", () => {});
-  await h.runCommand({
-    command: "presets apply",
-    args: ["startup-roadmap"],
-    options: { param: ["projectKey=acme"] },
-    pmRoot: pmDir,
-  });
+  silenceCommandLogs(t);
+  await applyRoadmap(h, pmDir, { param: ["projectKey=acme"] });
   // The parameterized preview is in sync.
   const synced = await h.runCommand({
     command: "presets diff",
@@ -254,31 +215,18 @@ test("diff resolves bindings with the same supplied values as apply", async (t) 
 test("--prefix keeps precedence over a parameterized id_prefix", async (t) => {
   const h = await activatePresets();
   const pmDir = await workspace(t);
-  t.mock.method(console, "log", () => {});
-  t.mock.method(console, "warn", () => {});
-  await h.runCommand({
-    command: "presets apply",
-    args: ["startup-roadmap"],
-    options: { param: ["projectKey=acme"], prefix: "fixed-" },
-    pmRoot: pmDir,
-  });
+  silenceCommandLogs(t);
+  await applyRoadmap(h, pmDir, { param: ["projectKey=acme"], prefix: "fixed-" });
   assert.equal(readSettings(pmDir).id_prefix, "fixed-");
 });
 
 test("dry-run with parameters plans the resolved values without writing", async (t) => {
-  const logs: string[] = [];
-  t.mock.method(console, "log", (...args: unknown[]) => logs.push(args.map(String).join(" ")));
-  t.mock.method(console, "warn", () => {});
+  const logs = captureCommandLogs(t);
   const h = await activatePresets();
   const pmDir = await workspace(t);
   const before = readFileSync(join(pmDir, "settings.json"), "utf8");
 
-  await h.runCommand({
-    command: "presets apply",
-    args: ["startup-roadmap"],
-    options: { param: ["projectKey=acme"], dryRun: true },
-    pmRoot: pmDir,
-  });
+  await applyRoadmap(h, pmDir, { param: ["projectKey=acme"], dryRun: true });
   assert.ok(logs.some((line) => line.includes("acme-")));
   assert.ok(logs.some((line) => line.includes("## Project\\nacme")));
   assert.equal(readFileSync(join(pmDir, "settings.json"), "utf8"), before);

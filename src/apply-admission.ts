@@ -90,7 +90,7 @@ export async function acquireApplyAdmission(pmDir: string): Promise<() => void> 
         if (!admitted) removeClaim(file);
       }
       if (Date.now() >= deadline) throw new ApplyAdmissionRefusal();
-      await new Promise((resolve) => setTimeout(resolve, 25 + Math.floor(Math.random() * 75)));
+      await new Promise((resolve) => { setTimeout(resolve, 25 + Math.floor(Math.random() * 75)); });
     }
   } catch {
     throw new ApplyAdmissionRefusal();

@@ -22,9 +22,9 @@ export declare const SETTINGS: {
  * contributor.
  */
 export declare const TEMPLATES: {
-    "bug-report.json": import("../shared.ts").StoredCreateTemplateDocument;
-    "feature-request.json": import("../shared.ts").StoredCreateTemplateDocument;
-    "good-first-issue.json": import("../shared.ts").StoredCreateTemplateDocument;
+    "bug-report.json": import("../template-document.ts").StoredCreateTemplateDocument;
+    "feature-request.json": import("../template-document.ts").StoredCreateTemplateDocument;
+    "good-first-issue.json": import("../template-document.ts").StoredCreateTemplateDocument;
 };
 /**
  * Command handler for the open-source setup command: delegates the settings,

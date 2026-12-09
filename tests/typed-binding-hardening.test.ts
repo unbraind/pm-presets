@@ -1,11 +1,12 @@
+import { silenceCommandLogs } from "./support/harness.ts";
+import { initClient, tempRoot } from "./support/workspace.ts";
 /** Independent acceptance checks for the saved typed-binding hardening on current main. */
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { PmClient, createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
+import { createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
 import { requirePresetDefinition } from "../src/catalog.ts";
 import { computeDesiredPresetState } from "../src/desired-state.ts";
 import { computeParameterizedDiff, computePresetDiff, readWorkspaceSnapshot } from "../src/diff.ts";
@@ -15,14 +16,11 @@ import { PARAMETERS, SETTINGS, TEMPLATES } from "../src/presets/startup-roadmap/
 import { assertNoCredentials, trackerBytes } from "./fixtures/params-secret-oracle.ts";
 
 test("binding capture keeps settings, templates and seeds coherent during replacement", async (t) => {
-  const parent = fs.mkdtempSync(join(tmpdir(), "presets-binding-acceptance-"));
-  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
-  t.mock.method(console, "log", () => {});
-  t.mock.method(console, "warn", () => {});
+  const parent = tempRoot(t, "presets-binding-acceptance-");
+  silenceCommandLogs(t);
   for (const projectKey of ["alpha", "a-1", "roadmap2"]) {
     const root = join(parent, projectKey);
-    const client = new PmClient({ pmRoot: root, noExtensions: true });
-    await client.init();
+    const client = await initClient(root);
     assert.equal(fs.existsSync(join(root, ".git")), false);
     const resolved = resolveParameterValues(PARAMETERS, { projectKey });
     const injected = { ...resolved, values: { ...resolved.values } };
@@ -70,13 +68,10 @@ test("desired artifact capture survives mutation of every public payload during 
 });
 
 test("selected seeds require catalog membership before any tracker mutation", async (t) => {
-  const parent = fs.mkdtempSync(join(tmpdir(), "presets-membership-acceptance-"));
-  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
-  t.mock.method(console, "log", () => {});
-  t.mock.method(console, "warn", () => {});
+  const parent = tempRoot(t, "presets-membership-acceptance-");
+  silenceCommandLogs(t);
   const root = join(parent, "refusals");
-  const client = new PmClient({ pmRoot: root, noExtensions: true });
-  await client.init();
+  const client = await initClient(root);
   const sdk = createExtensionCommandSdk(root, client), before = trackerBytes(root);
   for (const presetId of [undefined, "", "unknown-preset", ...Object.getOwnPropertyNames(Object.prototype), "prototype"]) {
     await assert.rejects(() => applyPreset({ command: "membership-acceptance", args: [], options: { withSeeds: true }, global: {}, pm_root: root, sdk }, {
@@ -87,8 +82,7 @@ test("selected seeds require catalog membership before any tracker mutation", as
   // Previously released, ordinary catalog definitions remain accepted in nongit trackers.
   for (const presetId of ["indie-dev", "startup-roadmap"]) {
     const permitted = join(parent, presetId), definition = requirePresetDefinition(presetId);
-    const native = new PmClient({ pmRoot: permitted, noExtensions: true });
-    await native.init();
+    const native = await initClient(permitted);
     await applyPreset({ command: "membership-acceptance", args: [], options: { withSeeds: true }, global: {}, pm_root: permitted, sdk: createExtensionCommandSdk(permitted, native) }, {
       label: presetId, presetId, settings: definition.settings, templates: definition.templateDocuments!, nextSteps: [],
     });

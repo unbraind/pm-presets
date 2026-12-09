@@ -1,19 +1,31 @@
+import { tempRoot, tempWorkspace } from "./support/workspace.ts";
+import mod, { PRESET_REGISTRY } from "../src/index.ts";
+import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
+import { PmClient } from "@unbrained/pm-cli/sdk";
+import { randomUUID } from "node:crypto";
+import { pathToFileURL } from "node:url";
+import childProcess, { spawnSync } from "node:child_process";
 /** Properties for typed file faults and generation-safe apply ownership. */
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import childProcess from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { readSuppliedParameterValues, ParameterRefusal } from "../src/params.ts";
 import { readPresetArtifact } from "../src/upgrade-command.ts";
 import { acquireApplyAdmission, ApplyAdmissionRefusal, captureAdmissionRealm } from "../src/apply-admission.ts";
 import { verifyLockInterleavings } from "./fixtures/params-lock-scenario.ts";
 
+/** Advance the clock only for the refusal check and always restore it. */
+async function assertAdmissionTimeout(t: TestContext, root: string): Promise<void> {
+  let clock = 0;
+  const time = t.mock.method(Date, "now", () => clock++ * 20_000);
+  try { await assert.rejects(acquireApplyAdmission(root), ApplyAdmissionRefusal); }
+  finally { time.mock.restore(); }
+}
+
 test("property: all params-file filesystem failures are typed, private and descriptor-clean", (t) => {
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-file-faults-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "preset-file-faults-");
   const file = join(root, "synthetic-input.json");
   fs.writeFileSync(file, '{"projectKey":"file"}');
   const methods = ["openSync", "fstatSync", "readSync", "closeSync"] as const;
@@ -49,8 +61,7 @@ test("property: all params-file filesystem failures are typed, private and descr
 });
 
 test("params-file boundaries reject missing, nonregular, oversized and malformed paths before reads can escape", (t) => {
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-file-boundary-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "preset-file-boundary-");
   const big = join(root, "large.json");
   fs.writeFileSync(big, "x".repeat(65537));
   const ordinary = join(root, "ordinary.json");
@@ -83,17 +94,13 @@ test("property: delayed release cannot delete replacement ownership across indep
 });
 
 test("admission claims retain live and unknown owners and release only their unique pathname", async (t) => {
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-admission-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "preset-admission-");
   const release = await acquireApplyAdmission(root);
   const directory = join(root, "locks", "pm-presets-apply-claims");
   const [owned] = fs.readdirSync(directory);
   const stale = new Date(Date.now() - 600_000);
   fs.utimesSync(join(directory, owned), stale, stale);
-  let clock = 0;
-  const time = t.mock.method(Date, "now", () => clock++ * 20_000);
-  try { await assert.rejects(acquireApplyAdmission(root), ApplyAdmissionRefusal); }
-  finally { time.mock.restore(); }
+  await assertAdmissionTimeout(t, root);
   assert.deepEqual(fs.readdirSync(directory), [owned], "an old live owner must survive and the contender must withdraw");
   const foreign = join(directory, "unverifiable-owner.claim");
   fs.writeFileSync(foreign, "");
@@ -108,8 +115,7 @@ test("admission claims retain live and unknown owners and release only their uni
 });
 
 test("stray non-claim files never block admission and are left in place", async (t) => {
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-admission-stray-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "preset-admission-stray-");
   const directory = join(root, "locks", "pm-presets-apply-claims");
   fs.mkdirSync(directory, { recursive: true });
   for (const stray of [".DS_Store", "notes.claim~", "sync-conflict.tmp"]) fs.writeFileSync(join(directory, stray), "");
@@ -134,11 +140,7 @@ test("unverifiable PID namespaces receive distinct recovery realms", (t) => {
 });
 
 test("claim recovery targets the observed dead pathname even when another reaper publishes a replacement", async (t) => {
-  const { spawnSync } = await import("node:child_process");
-  const { pathToFileURL } = await import("node:url");
-  const { randomUUID } = await import("node:crypto");
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-dead-claim-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "preset-dead-claim-");
   const child = spawnSync(process.execPath, ["--input-type=module", "-e",
     'const {acquireApplyAdmission}=await import(process.argv[1]); await acquireApplyAdmission(process.argv[2]); process.exit(0);',
     pathToFileURL(resolve("src/apply-admission.ts")).href, root], { encoding: "utf8", timeout: 20_000 });
@@ -147,10 +149,7 @@ test("claim recovery targets the observed dead pathname even when another reaper
   const [dead] = fs.readdirSync(directory);
   const verified = captureAdmissionRealm() === captureAdmissionRealm();
   if (!verified) {
-    let clock = 0;
-    const time = t.mock.method(Date, "now", () => clock++ * 20_000);
-    try { await assert.rejects(acquireApplyAdmission(root), ApplyAdmissionRefusal); }
-    finally { time.mock.restore(); }
+    await assertAdmissionTimeout(t, root);
     assert.ok(fs.existsSync(join(directory, dead)), "unverified owners must stay locked");
     return;
   }
@@ -178,9 +177,7 @@ test("claim recovery targets the observed dead pathname even when another reaper
 });
 
 test("invalid, foreign and unverifiable owners remain contended; acquisition and release faults stay typed", async (t) => {
-  const { randomUUID } = await import("node:crypto");
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-admission-faults-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "preset-admission-faults-");
   const directory = join(root, "locks", "pm-presets-apply-claims");
   fs.mkdirSync(directory, { recursive: true });
   const realm = captureAdmissionRealm();
@@ -210,14 +207,7 @@ test("invalid, foreign and unverifiable owners remain contended; acquisition and
 });
 
 test("all SDK setup/apply/diff entry points refuse bad params files before native writes", async (t) => {
-  const { PmClient } = await import("@unbrained/pm-cli/sdk");
-  const { createExtensionTestHarness } = await import("@unbrained/pm-cli/sdk/testing");
-  const { default: mod, PRESET_REGISTRY } = await import("../src/index.ts");
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-input-sdk-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm");
-  const client = new PmClient({ cwd: root, pmRoot, noExtensions: true });
-  await client.init();
+  const { root, pmRoot, client } = await tempWorkspace(t, "preset-input-sdk-");
   const before = fs.readFileSync(join(pmRoot, "settings.json"), "utf8");
   const h = await createExtensionTestHarness(mod, { name: "pm-presets", capabilities: ["commands", "schema"] });
   assert.deepEqual(h.activation.failed, []);
@@ -255,10 +245,8 @@ test("lock interleavings reject an invalid time scale before spawning", async (t
 });
 
 test("independent workers expire both polling loops without a parent watchdog", async (t) => {
-  const { PmClient } = await import("@unbrained/pm-cli/sdk");
   for (const actor of ["alpha", "beta"]) {
-    const root = fs.mkdtempSync(join(tmpdir(), "preset-worker-deadline-"));
-    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const root = tempRoot(t, "preset-worker-deadline-");
     const pmRoot = join(root, ".agents", "pm");
     await new PmClient({ cwd: root, pmRoot, noExtensions: true }).init();
     if (actor === "alpha") {

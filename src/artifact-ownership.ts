@@ -40,6 +40,7 @@ export async function initialPresetSettings(): Promise<Record<string, unknown>> 
   if (!initialDefaults) {
     const sdk = createRequire(import.meta.url)(resolveSimulationSdk([import.meta.url, process.argv[1]])) as typeof Host;
     const canonical = await replacementSettings({ id_prefix: "pm-" });
+    // eslint-disable-next-line require-atomic-updates -- The assignment uses fresh canonical defaults, not the pre-await cache value.
     initialDefaults = { ...sdk.SETTINGS_DEFAULTS, ...canonical, governance: { ...sdk.SETTINGS_DEFAULTS.governance, ...canonical.governance as Record<string, unknown> } };
   }
   return initialDefaults;

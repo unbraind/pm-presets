@@ -1,4 +1,5 @@
 /** Three-way vendor settings evolution, with portable receipts and host-owned auditing. */
+import { canonicalJsonWithSortedKeys, isPlainJsonObject } from "./json-object.js";
 import { createHash } from "node:crypto";
 /** Typed failure with a stable remedy; user settings and raw SDK messages stay private. */
 export class UpgradeRefusal extends Error {
@@ -16,10 +17,6 @@ export class UpgradeRefusal extends Error {
         this.remedy = remedy;
     }
 }
-/** Identify plain data objects, excluding arrays and class instances. */
-function object(value) {
-    return value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
-}
 /** Validate bounded JSON and reject prototype keys even in arrays or unused patch branches. */
 function json(value, depth = 0) {
     if (depth > 32)
@@ -31,7 +28,7 @@ function json(value, depth = 0) {
             json(child, depth + 1);
         return;
     }
-    if (!object(value))
+    if (!isPlainJsonObject(value))
         throw new UpgradeRefusal("invalid_input", "Supply JSON objects, arrays and finite scalar values only.");
     for (const [key, child] of Object.entries(value)) {
         if (["__proto__", "constructor", "prototype"].includes(key))
@@ -39,22 +36,18 @@ function json(value, depth = 0) {
         json(child, depth + 1);
     }
 }
-/** Sort object keys so formatting and insertion order cannot change a receipt identity. */
-function canonical(value) {
-    if (Array.isArray(value))
-        return `[${value.map(canonical).join(",")}]`;
-    if (object(value))
-        return `{${Object.keys(value).filter((key) => value[key] !== undefined).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`;
-    return String(JSON.stringify(value));
+/** Upgrade identity ignores undefined object fields, but preserves undefined elsewhere. */
+function canonicalUpgradeJson(value) {
+    return canonicalJsonWithSortedKeys(value, true);
 }
 /** Compare missing values distinctly from null, empty objects and empty arrays. */
 function equal(left, right) {
-    return canonical(left) === canonical(right);
+    return canonicalUpgradeJson(left) === canonicalUpgradeJson(right);
 }
 /** Validate a vendor patch before reading any workspace state. */
 function vendor(value) {
-    if (!object(value) || typeof value.id !== "string" || !/^[a-zA-Z0-9._-]{1,100}$/.test(value.id)
-        || typeof value.version !== "string" || !/^[a-zA-Z0-9._+-]{1,100}$/.test(value.version) || !object(value.settings)
+    if (!isPlainJsonObject(value) || typeof value.id !== "string" || !/^[a-zA-Z0-9._-]{1,100}$/.test(value.id)
+        || typeof value.version !== "string" || !/^[a-zA-Z0-9._+-]{1,100}$/.test(value.version) || !isPlainJsonObject(value.settings)
         || Object.keys(value).some((key) => !["id", "version", "settings"].includes(key))) {
         throw new UpgradeRefusal("invalid_input", "Supply {id, version, settings} with nonempty stable labels and an object patch.");
     }
@@ -62,7 +55,7 @@ function vendor(value) {
 }
 /** Validate choices before using them as paths or decisions. */
 function choices(value) {
-    if (!object(value) || Object.entries(value).some(([key, choice]) => !key.startsWith("/") || !["local", "vendor"].includes(String(choice)))) {
+    if (!isPlainJsonObject(value) || Object.entries(value).some(([key, choice]) => !key.startsWith("/") || !["local", "vendor"].includes(String(choice)))) {
         throw new UpgradeRefusal("invalid_input", "Supply an object mapping conflict JSON pointers to local or vendor.");
     }
     json(value);
@@ -73,7 +66,7 @@ function migrate(from, to, before, decisions) {
     const used = new Set();
     /** Resolve one subtree without traversing local-only fields. */
     function visit(base, next, local, path) {
-        if ((object(base) || base === undefined) && (object(next) || next === undefined) && object(local) && next !== undefined) {
+        if ((isPlainJsonObject(base) || base === undefined) && (isPlainJsonObject(next) || next === undefined) && isPlainJsonObject(local) && next !== undefined) {
             const result = structuredClone(local);
             const keys = new Set([...Object.keys(base ?? {}), ...Object.keys(next)]);
             for (const key of [...keys].sort()) {
@@ -111,7 +104,7 @@ function migrate(from, to, before, decisions) {
 /** Compare JSON settings without a host; arrays and structural type changes require atomic choices. */
 export function comparePresetUpgrade(from, to, local, decisions = {}) {
     for (const value of [from, to, local]) {
-        if (!object(value))
+        if (!isPlainJsonObject(value))
             throw new UpgradeRefusal("invalid_input", "Supply object settings snapshots for all three comparison inputs.");
         json(value);
     }
@@ -120,7 +113,7 @@ export function comparePresetUpgrade(from, to, local, decisions = {}) {
 }
 /** Bind the complete artifact rather than relying on the caller's filename or operation id. */
 function identity(receipt) {
-    return createHash("sha256").update(canonical(receipt)).digest("hex");
+    return createHash("sha256").update(canonicalUpgradeJson(receipt)).digest("hex");
 }
 /** Enforce the host capability and translate execution failures without exposing configuration. */
 async function mutation(sdk, options) {
@@ -139,7 +132,7 @@ async function mutation(sdk, options) {
 function removedSubtrees(before, after, prefix = "") {
     if (prefix && Object.keys(before).some((key) => !(key in after)))
         return [prefix];
-    return Object.keys(before).flatMap((key) => object(before[key]) && object(after[key])
+    return Object.keys(before).flatMap((key) => isPlainJsonObject(before[key]) && isPlainJsonObject(after[key])
         ? removedSubtrees(before[key], after[key], prefix ? `${prefix}.${key}` : key) : []);
 }
 /** Plan against the locked inline snapshot; dry-run never changes settings or history. */
@@ -177,7 +170,7 @@ export async function planPresetUpgrade(sdk, from, to, decisions = {}, generatio
 /** Validate private artifacts received from JSON before any host mutation. Digests detect edits, not authorship. */
 export function parseUpgradeReceipt(value) {
     json(value);
-    if (!object(value) || value.schema !== 1 || typeof value.generation !== "string" || !/^[a-zA-Z0-9._-]{1,64}$/.test(value.generation) || typeof value.id !== "string" || !object(value.before) || !object(value.after) || !Array.isArray(value.changes)) {
+    if (!isPlainJsonObject(value) || value.schema !== 1 || typeof value.generation !== "string" || !/^[a-zA-Z0-9._-]{1,64}$/.test(value.generation) || typeof value.id !== "string" || !isPlainJsonObject(value.before) || !isPlainJsonObject(value.after) || !Array.isArray(value.changes)) {
         throw new UpgradeRefusal("invalid_receipt", "Use the complete unchanged receipt written by presets upgrade plan.");
     }
     const { id, ...body } = value;

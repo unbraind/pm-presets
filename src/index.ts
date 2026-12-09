@@ -34,7 +34,7 @@ import { runOpenSourceSetup } from "./presets/open-source/index.ts";
 import { resolvePmDir, readBooleanOption, readStringOption, runTemplatesList, runTemplatesShow } from "./presets/shared.ts";
 import { runSoftwareSprintSetup } from "./presets/software-sprint/index.ts";
 import { runStartupRoadmapSetup } from "./presets/startup-roadmap/index.ts";
-import { PRESET_REGISTRY } from "./registry.ts";
+import { PRESET_PARAMETERS, PRESET_REGISTRY } from "./registry.ts";
 import { registerPlanCommand } from "./plan-command.ts";
 import { registerStackCommand } from "./stack-command.ts";
 import { registerUpgradeCommands } from "./upgrade-command.ts";
@@ -52,7 +52,6 @@ import {
 } from "./export.ts";
 import { parameterSafeApi } from "./command-errors.ts";
 import { ParameterRefusal, parseParameterFlagEntries, readSuppliedParameterValues } from "./params.ts";
-import { PRESET_PARAMETERS } from "./registry.ts";
 import { resolvePresetApplication, contextWithResolvedParameters } from "./apply-command.ts";
 import * as fs from "node:fs";
 import { PRESET_HANDLERS } from "./setup.ts";
@@ -233,6 +232,36 @@ const PRESETS_FLAGS: FlagDefinition[] = [
  */
 const defineExtension = <TModule extends ExtensionModule>(module: TModule): TModule => module;
 
+/** Evaluate drift using the same options and reporting for both CLI entrypoints. */
+async function runPresetDiff(ctx: CommandHandlerContext, presetId: string | undefined) {
+  const supplied = readSuppliedParameterValues(ctx.options);
+  const definition = requirePresetDefinition(presetId, supplied);
+  const snapshot = await readWorkspaceSnapshot(resolvePmDir(ctx), ctx.sdk?.client);
+  const result = await computeParameterizedDiff(definition, PRESET_PARAMETERS[definition.id], supplied, snapshot, { withSeeds: readBooleanOption(ctx.options, "withSeeds", "with-seeds"), prefix: readStringOption(ctx.options, "prefix"), replace: readBooleanOption(ctx.options, "replace") });
+  const strict = readBooleanOption(ctx.options, "strict");
+  if (strict && !result.inSync) {
+    // Drift detected. Print the diff (respecting --json) so CI logs show
+    // WHAT drifted, then exit non-zero with a dedicated drift code (4).
+    // `--json` is host-owned; read it from ctx.global.
+    const json = ctx.global?.json === true;
+    if (json) {
+      console.log(JSON.stringify(result, null, 2));
+    } else {
+      const { settingsToAdd, settingsToChange, templatesMissing } = result.summary;
+      console.error(
+        `Workspace is NOT in sync with preset '${definition.id}': ` +
+          `${settingsToAdd} setting(s) to add, ${settingsToChange} to change, ` +
+          `${templatesMissing} template(s) missing. Drifted artifacts: ${result.artifacts.join(", ")}`,
+      );
+    }
+    throw new PresetError(
+      `Workspace drifted from preset '${definition.id}'.`,
+      EXIT_CODE_DRIFT,
+    );
+  }
+  return result;
+}
+
 export default defineExtension({
   activate(api: ExtensionApi) {
     api = parameterSafeApi(api);
@@ -364,30 +393,7 @@ export default defineExtension({
         }
 
         if (diffId) {
-          const supplied = readSuppliedParameterValues(options);
-          const definition = requirePresetDefinition(diffId, supplied);
-          const snapshot = await readWorkspaceSnapshot(resolvePmDir(ctx), ctx.sdk?.client);
-          const result = await computeParameterizedDiff(definition, PRESET_PARAMETERS[definition.id], supplied, snapshot, { withSeeds: readBooleanOption(ctx.options, "withSeeds", "with-seeds"), prefix: readStringOption(ctx.options, "prefix"), replace: readBooleanOption(ctx.options, "replace") });
-          const strict = readBooleanOption(options, "strict");
-          if (strict && !result.inSync) {
-            // `--json` is host-owned; read it from ctx.global.
-            const json = ctx.global?.json === true;
-            if (json) {
-              console.log(JSON.stringify(result, null, 2));
-            } else {
-              const { settingsToAdd, settingsToChange, templatesMissing } = result.summary;
-              console.error(
-                "Workspace is NOT in sync with preset '" + definition.id + "': " +
-                  settingsToAdd + " setting(s) to add, " + settingsToChange + " to change, " +
-                  templatesMissing + " template(s) missing. Drifted artifacts: " + result.artifacts.join(", "),
-              );
-            }
-            throw new PresetError(
-              "Workspace drifted from preset '" + definition.id + "'.",
-              EXIT_CODE_DRIFT,
-            );
-          }
-          return result;
+          return runPresetDiff(ctx, diffId);
         }
 
         // --custom <name>: export the current workspace as a preset definition.
@@ -464,32 +470,7 @@ export default defineExtension({
       ],
       flags: DIFF_FLAGS,
       run: async (ctx: CommandHandlerContext) => {
-        const supplied = readSuppliedParameterValues(ctx.options);
-        const definition = requirePresetDefinition(ctx.args?.[0], supplied);
-        const snapshot = await readWorkspaceSnapshot(resolvePmDir(ctx), ctx.sdk?.client);
-        const result = await computeParameterizedDiff(definition, PRESET_PARAMETERS[definition.id], supplied, snapshot, { withSeeds: readBooleanOption(ctx.options, "withSeeds", "with-seeds"), prefix: readStringOption(ctx.options, "prefix"), replace: readBooleanOption(ctx.options, "replace") });
-        const strict = readBooleanOption(ctx.options, "strict");
-        if (strict && !result.inSync) {
-          // Drift detected. Print the diff (respecting --json) so CI logs show
-          // WHAT drifted, then exit non-zero with a dedicated drift code (4).
-          // `--json` is host-owned; read it from ctx.global.
-          const json = ctx.global?.json === true;
-          if (json) {
-            console.log(JSON.stringify(result, null, 2));
-          } else {
-            const { settingsToAdd, settingsToChange, templatesMissing } = result.summary;
-            console.error(
-              `Workspace is NOT in sync with preset '${definition.id}': ` +
-                `${settingsToAdd} setting(s) to add, ${settingsToChange} to change, ` +
-                `${templatesMissing} template(s) missing. Drifted artifacts: ${result.artifacts.join(", ")}`,
-            );
-          }
-          throw new PresetError(
-            `Workspace drifted from preset '${definition.id}'.`,
-            EXIT_CODE_DRIFT,
-          );
-        }
-        return result;
+        return runPresetDiff(ctx, ctx.args?.[0]);
       },
     });
 

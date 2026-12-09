@@ -21,7 +21,7 @@
  */
 
 import { readBoundedInputFile } from "./input-file.ts";
-import { setJsonProperty } from "./json-object.ts";
+import { isPlainJsonObject, mapJsonFields } from "./json-object.ts";
 import type { PresetSettingsPatch, PresetTemplateMap } from "./presets/shared.ts";
 import type { SeedItem } from "./seeds.ts";
 
@@ -438,12 +438,8 @@ export function redactSecretValuesDeep(value: unknown, secretValues: readonly st
   if (Array.isArray(value)) {
     return value.map((entry) => redactSecretValuesDeep(entry, secretValues));
   }
-  if (value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
-    const copy: Record<string, unknown> = {};
-    for (const [key, entry] of Object.entries(value)) {
-      setJsonProperty(copy, key, redactSecretValuesDeep(entry, secretValues));
-    }
-    return copy;
+  if (isPlainJsonObject(value)) {
+    return mapJsonFields(value, (entry) => redactSecretValuesDeep(entry, secretValues));
   }
   return structuredClone(value);
 }
@@ -756,12 +752,8 @@ function substituteTree(
       substituteTree(entry, `${location}[${index}]`, values, declared, allowUnresolved, counter),
     );
   }
-  if (value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
-    const copy: Record<string, unknown> = {};
-    for (const [key, entry] of Object.entries(value)) {
-      setJsonProperty(copy, key, substituteTree(entry, `${location}.${key}`, values, declared, allowUnresolved, counter));
-    }
-    return copy;
+  if (isPlainJsonObject(value)) {
+    return mapJsonFields(value, (entry, key) => substituteTree(entry, `${location}.${key}`, values, declared, allowUnresolved, counter));
   }
   if (value !== null && typeof value === "object") {
     throw new ParameterRefusal("invalid_manifest", "Bindings require plain JSON objects and arrays; unsupported objects cannot bypass validation.");
@@ -874,6 +866,26 @@ export function resolveSettingsWithParameters(
   return { settings: settingsResult, occurrences: counter.occurrences };
 }
 
+/** Resolve values and inventory secret names before touching public binding payloads. */
+function resolvePublicBindingInputs(manifest: PresetParameterManifest, values: Readonly<Record<string, string>>) {
+  return {
+    effectiveValues: collectParameterValues(manifest, values).values,
+    secretNames: new Set(manifest.filter((parameter) => parameter.type === "secret").map((parameter) => parameter.name)),
+  };
+}
+
+/** Admit public binding syntax before checking use-site policy. */
+function collectPublicBindings(tree: unknown, kind: "templates" | "seeds"): ParameterBindingOccurrence[] {
+  const occurrences: ParameterBindingOccurrence[] = [];
+  const malformed: string[] = [];
+  collectOccurrences(tree, kind, occurrences, malformed, true);
+  if (malformed.length > 0) {
+    const item = kind === "templates" ? "template" : "seed";
+    throw new ParameterRefusal("malformed_binding", `Malformed parameter binding in ${item}(s): ${malformed.join(", ")}.`);
+  }
+  return occurrences;
+}
+
 /**
  * Resolve a preset's template map against resolved parameter values.
  *
@@ -887,14 +899,8 @@ export function resolveTemplatesWithParameters(
   templates: PresetTemplateMap,
   allowUnresolved = false,
 ): { templates: PresetTemplateMap; occurrences: number } {
-  const effectiveValues = collectParameterValues(manifest, values).values;
-  const secretNames = new Set(manifest.filter((parameter) => parameter.type === "secret").map((parameter) => parameter.name));
-  const occurrences: ParameterBindingOccurrence[] = [];
-  const malformed: string[] = [];
-  collectOccurrences(templates, "templates", occurrences, malformed, true);
-  if (malformed.length > 0) {
-    throw new ParameterRefusal("malformed_binding", `Malformed parameter binding in template(s): ${malformed.join(", ")}.`);
-  }
+  const { effectiveValues, secretNames } = resolvePublicBindingInputs(manifest, values);
+  const occurrences = collectPublicBindings(templates, "templates");
   for (const [filename, document] of Object.entries(templates)) {
     const nameScan = scanString(document.name, `templates.${filename}.name`);
     if (nameScan.occurrences.length > 0) {
@@ -922,14 +928,8 @@ export function resolveSeedsWithParameters(
   seeds: readonly SeedItem[],
   allowUnresolved = false,
 ): { seeds: SeedItem[]; occurrences: number } {
-  const effectiveValues = collectParameterValues(manifest, values).values;
-  const secretNames = new Set(manifest.filter((parameter) => parameter.type === "secret").map((parameter) => parameter.name));
-  const occurrences: ParameterBindingOccurrence[] = [];
-  const malformed: string[] = [];
-  collectOccurrences(seeds, "seeds", occurrences, malformed, true);
-  if (malformed.length > 0) {
-    throw new ParameterRefusal("malformed_binding", `Malformed parameter binding in seed(s): ${malformed.join(", ")}.`);
-  }
+  const { effectiveValues, secretNames } = resolvePublicBindingInputs(manifest, values);
+  const occurrences = collectPublicBindings(seeds, "seeds");
   refuseSecretsInProse(occurrences, secretNames, "generated public seed prose");
   const counter = { occurrences: 0 };
   const resolved = substituteTree(seeds, "seeds", effectiveValues, declaredNames(manifest), allowUnresolved, counter) as SeedItem[];

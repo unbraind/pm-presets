@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
+import type * as PresetModule from "../../src/presets/shared.ts";
 import { pathToFileURL } from "node:url";
 import { PmClient, createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
 import type { CommandHandlerContext } from "@unbrained/pm-cli/sdk/authoring";
@@ -38,7 +39,8 @@ fs.rmSync = ((file, options) => {
   return nativeRemove(file, options);
 }) as typeof fs.rmSync;
 syncBuiltinESMExports();
-const { applyPreset, storedTemplate } = await import(pathToFileURL(moduleFile).href) as typeof import("../../src/presets/shared.ts");
+// eslint-disable-next-line no-restricted-syntax -- The caller selects source or built output, loaded after the process-local filesystem probe is installed.
+const { applyPreset, storedTemplate } = await import(pathToFileURL(moduleFile).href) as typeof PresetModule;
 const client = new PmClient({ cwd: root, pmRoot, noExtensions: true });
 const sdk = createExtensionCommandSdk(pmRoot, client);
 const context: CommandHandlerContext = {
@@ -52,7 +54,7 @@ const context: CommandHandlerContext = {
       if (actor === "beta") {
         while (!fs.existsSync(join(root, "release-beta"))) {
           checkDeadline("release-beta");
-          await new Promise((resolve) => setTimeout(resolve, 10));
+          await new Promise((resolve) => { setTimeout(resolve, 10); });
         }
       }
       return result;

@@ -24,8 +24,8 @@ export declare const SETTINGS: {
  * solo `task`, keeping the surface small for a one-person workspace.
  */
 export declare const TEMPLATES: {
-    "idea.json": import("../shared.ts").StoredCreateTemplateDocument;
-    "task.json": import("../shared.ts").StoredCreateTemplateDocument;
+    "idea.json": import("../template-document.ts").StoredCreateTemplateDocument;
+    "task.json": import("../template-document.ts").StoredCreateTemplateDocument;
 };
 /**
  * Command handler for the indie-dev setup command: delegates the settings,

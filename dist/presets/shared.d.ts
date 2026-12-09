@@ -11,54 +11,14 @@
  *     `--dry-run` arrives in `options` as `dryRun` (not `dry-run`). We read the
  *     camelCase key first and fall back to the kebab-case key for safety.
  */
+import type { PresetTemplateMap } from "./template-document.ts";
 import type * as PmSdk from "@unbrained/pm-cli/sdk";
 import type { CommandHandlerContext, PmSettings } from "@unbrained/pm-cli/sdk";
 import { type PresetParameterManifest } from "../params.ts";
-/**
- * Numeric exit codes mirroring the pm-cli SDK contract.
- *
- * Duplicated here rather than imported: a standalone-installed extension loads
- * only its own `dist/`, so `@unbrained/pm-cli` is not resolvable at runtime.
- * pm's command runtime only honours a thrown error's numeric `exitCode` (a plain
- * `Error` falls through to the unhandled path, which re-invokes the handler and
- * exits with a generic code), so these values are what make a clean non-zero
- * exit possible.
- */
-export declare const EXIT_CODE: {
-    readonly GENERIC_FAILURE: 1;
-    readonly USAGE: 2;
-    readonly NOT_FOUND: 3;
-};
-/**
- * Error whose `exitCode` pm's runtime treats as a handled non-zero exit.
- *
- * Extending `Error` with a numeric {@link exitCode} is the only shape the
- * runtime recognises as "cleanly handled"; throwing a plain `Error` instead
- * triggers the unhandled path that re-invokes the handler and exits with a
- * generic code. Defaults to {@link EXIT_CODE.GENERIC_FAILURE}.
- */
-export declare class CommandError extends Error {
-    /** Numeric exit code forwarded to `process.exitCode` by the pm runtime. */
-    exitCode: number;
-    constructor(message: string, exitCode?: number);
-}
+export { CommandError, EXIT_CODE } from "./errors.ts";
+export { normalizeTemplateName, storedTemplate } from "./template-document.ts";
+export type { CreateTemplateOptions, PresetTemplateMap, StoredCreateTemplateDocument, TemplateOptionValue } from "./template-document.ts";
 type JsonObject = Record<string, unknown>;
-/** A single template option value: a literal, or a list of literals. */
-export type TemplateOptionValue = string | string[];
-/** Template options keyed by option name, each a string or string list. */
-export type CreateTemplateOptions = Record<string, TemplateOptionValue>;
-/**
- * The JSON shape of a template file written under `.agents/pm/templates/`, and
- * of the builtin templates defined in code. Timestamps are the epoch sentinel
- * for builtins so they sort below user-created templates.
- */
-export interface StoredCreateTemplateDocument {
-    name: string;
-    created_at: string;
-    updated_at: string;
-    options: CreateTemplateOptions;
-}
-export type PresetTemplateMap = Record<string, StoredCreateTemplateDocument>;
 /**
  * The settings fragment a preset layers onto a workspace's `settings.json`.
  *
@@ -84,28 +44,6 @@ export declare function resolvePmDir(context: CommandHandlerContext): string;
 export declare function readBooleanOption(options: Record<string, unknown>, ...keys: string[]): boolean;
 /** Read a string flag, tolerating both camelCase and kebab-case keys. */
 export declare function readStringOption(options: Record<string, unknown>, ...keys: string[]): string | undefined;
-/**
- * Trim a template name and reject anything outside the on-disk grammar.
- *
- * Names must match `[A-Za-z0-9][A-Za-z0-9._-]{0,63}` because they become a file
- * name; a violation throws a `USAGE` {@link CommandError} quoting the bad input
- * rather than silently coercing it.
- *
- * @returns The trimmed name when it is valid.
- */
-export declare function normalizeTemplateName(rawName: string): string;
-/**
- * Build a {@link StoredCreateTemplateDocument} for a builtin template.
- *
- * Stamps both timestamps with the epoch sentinel (so builtins sort below
- * user-created templates) and runs the options through
- * {@link sortTemplateOptions} for a stable, diff-friendly key order.
- *
- * @param rawName - Unvalidated name; normalized here.
- * @param options - The template's option map.
- * @returns A builtin document with sentinel timestamps and sorted options.
- */
-export declare function storedTemplate(rawName: string, options: CreateTemplateOptions): StoredCreateTemplateDocument;
 /**
  * Merge a preset settings patch, optionally full-replacing the governance /
  * validation / testing trees rather than deep-merging them.

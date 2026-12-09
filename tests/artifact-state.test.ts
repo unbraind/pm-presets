@@ -1,19 +1,21 @@
+import { silenceCommandLogs } from "./support/harness.ts";
+import { initClient, tempRoot, tempSdkWorkspace } from "./support/workspace.ts";
+import type { SeedItem } from "../src/seeds.ts";
 import { testDepth, testTime } from "./support/depth.ts";
 /** Independent state-machine properties for complete preset application and drift. */
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { syncBuiltinESMExports } from "node:module";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { PmClient, createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
-import { applyPreset } from "../src/presets/shared.ts";
+import { applyPreset, type PresetSettingsPatch, type PresetTemplateMap } from "../src/presets/shared.ts";
 import { SETTINGS, TEMPLATES, PARAMETERS } from "../src/presets/startup-roadmap/index.ts";
 import { requirePresetDefinition } from "../src/catalog.ts";
 import { computeParameterizedDiff, computePresetDiff, readWorkspaceSnapshot } from "../src/diff.ts";
 import { assertNoCredentials, secretCorpus, trackerBytes } from "./fixtures/params-secret-oracle.ts";
 import { resolveParameterValues } from "../src/params.ts";
-import { artifactValuesEqual, computeDesiredPresetState, compareDesiredPresetState, normalizeSeedArtifact, ownArtifact, presetArtifactRecord, seedArtifactMatches } from "../src/desired-state.ts";
+import { type PresetArtifactRecord, artifactValuesEqual, computeDesiredPresetState, compareDesiredPresetState, normalizeSeedArtifact, ownArtifact, presetArtifactRecord, seedArtifactMatches } from "../src/desired-state.ts";
 import { readSeedArtifacts } from "../src/artifact-reader.ts";
 import { replacementSettings } from "../src/settings-replacement.ts";
 import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
@@ -21,13 +23,39 @@ import mod from "../src/index.ts";
 import { buildExportedPreset } from "../src/export.ts";
 import { readPresetApplicationHistory } from "../src/application-history.ts";
 
+/** Observe and forbid allocation of temporary replacement trackers. */
+function forbidReplacementScratch(t: TestContext) {
+  let attempted = 0;
+  const original = fs.promises.mkdtemp;
+  const mock = t.mock.method(fs.promises, "mkdtemp", (async (...[prefix, options]: Parameters<typeof fs.promises.mkdtemp>) => {
+    if (String(prefix).includes("preset-replacement-")) { attempted++; throw new Error("unexpected normalization tracker"); }
+    return original(prefix, options);
+  }) as typeof fs.promises.mkdtemp);
+  syncBuiltinESMExports();
+  return { mock, attempted: () => attempted };
+}
+
+/** Check both refusal identity and absence of the supplied credential. */
+function inspectSecretRefusal(caught: unknown, credential: string): true {
+  const error = caught as { code: string; exitCode: number };
+  assert.equal(error.code, "invalid_secret_reference");
+  assert.equal(error.exitCode, 2);
+  assertNoCredentials(String(error), [credential]);
+  return true;
+}
+
+/** Intercept only cleanup of the replacement scratch tracker. */
+function observeReplacementCleanup(t: TestContext, inspect: (file: string) => void) {
+  const remove = fs.promises.rm;
+  return t.mock.method(fs.promises, "rm", (async (...[file, options]: Parameters<typeof fs.promises.rm>) => {
+    if (typeof file === "string" && basename(file).startsWith("preset-replacement-")) inspect(file);
+    return remove(file, options);
+  }) as typeof fs.promises.rm);
+}
+
 test("model: successful applies and every manual artifact edit agree with full-state diff", async (t) => {
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-artifact-model-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm"), client = new PmClient({ cwd: root, pmRoot, noExtensions: true }); await client.init();
-  const sdk = createExtensionCommandSdk(pmRoot, client);
-  const saved = [console.log, console.warn]; console.log = console.warn = () => {};
-  t.after(() => { [console.log, console.warn] = saved; });
+  const { pmRoot, client, sdk } = await tempSdkWorkspace(t, "preset-artifact-model-");
+  silenceCommandLogs(t);
   let random = Number(process.env.PM_PRESETS_ARTIFACT_SEED ?? 17391), last = "alpha", lastReplace = false;
   /** Deterministic random operations can be replayed from a public integer seed. */
   const next = () => { random = (Math.imul(random, 1664525) + 1013904223) >>> 0; return random >>> 8; };
@@ -41,10 +69,10 @@ test("model: successful applies and every manual artifact edit agree with full-s
     const expected = new Set<string>();
     const expectedSettings = JSON.parse(JSON.stringify(SETTINGS).replaceAll("${param:projectKey}", binding));
     /** Independently inspect every authored setting leaf, rather than just the prefix. */
-    function settings(value: any, actual: any, path = "") {
+    function settings(value: Record<string, unknown>, actual: Record<string, unknown> | undefined, path = "") {
       for (const [key, child] of Object.entries(value)) {
         const name = path ? `${path}.${key}` : key;
-        if (child && typeof child === "object" && !Array.isArray(child)) settings(child, actual?.[key], name);
+        if (child && typeof child === "object" && !Array.isArray(child)) settings(child as Record<string, unknown>, actual?.[key] as Record<string, unknown> | undefined, name);
         else if (JSON.stringify(child) !== JSON.stringify(actual?.[key])) expected.add(`settings.json#${name}`);
       }
     }
@@ -53,7 +81,7 @@ test("model: successful applies and every manual artifact edit agree with full-s
       try { assert.deepEqual(snapshot.templateDocuments?.[filename], document); }
       catch { expected.add(`templates/${filename}`); }
     }
-    const record = (snapshot.settings?.preset_artifacts as any)?.["startup-roadmap"];
+    const record = (snapshot.settings?.preset_artifacts as Record<string, { seedIds: string[] }> | undefined)?.["startup-roadmap"];
     for (const id of record?.seedIds ?? []) {
       const item = snapshot.seeds?.[id];
       if (!item || item.type !== "Feature" || item.title !== `Define the ${binding} first roadmap initiative`
@@ -69,7 +97,7 @@ test("model: successful applies and every manual artifact edit agree with full-s
   assert.equal((await verify(last)).inSync, true);
   // The reported alpha/beta reproduction must refuse before settings/history change.
   const before = trackerBytes(pmRoot);
-  await assert.rejects(() => apply("beta", false), (error: any) => error.code === "stale_artifacts" && error.exitCode === 2 && error.remedy.includes("templates/initiative.json"));
+  await assert.rejects(() => apply("beta", false), (caught: unknown) => { const error = caught as { code: string; exitCode: number; remedy: string }; return error.code === "stale_artifacts" && error.exitCode === 2 && error.remedy.includes("templates/initiative.json"); });
   assert.equal(trackerBytes(pmRoot), before);
   assert.equal((await verify("beta")).inSync, false);
   await apply("beta", true); last = "beta";
@@ -83,7 +111,7 @@ test("model: successful applies and every manual artifact edit agree with full-s
       const binding = `k${next().toString(36).slice(0, 6)}`, force = operation === 0;
       const previous = trackerBytes(pmRoot);
       try { const replace = next() % 2 === 0; await apply(binding, force, next() % 2 === 0, replace); last = binding; lastReplace = replace; successes++; assert.equal((await verify(last)).inSync, true); }
-      catch (error) { assert.equal((error as any).code, "stale_artifacts"); assert.equal(trackerBytes(pmRoot), previous); refusals++; }
+      catch (error) { assert.equal((error as { code: string }).code, "stale_artifacts"); assert.equal(trackerBytes(pmRoot), previous); refusals++; }
     } else if (operation === 3) {
       const filename = Object.keys(TEMPLATES)[next() % Object.keys(TEMPLATES).length];
       fs.writeFileSync(join(pmRoot, "templates", filename), step % 2 ? '{"name":"manual","options":{"body":"edited"}}' : '{broken'); edits++;
@@ -118,14 +146,14 @@ test("complete planner validates ownership and compares every controlled field w
   const item = { type: "Task", title: "Seed" }, record = { version: 1 as const, seedIds: ["old-preset-p-0"] };
   const portable = buildExportedPreset({ name: "portable", settings: { id_prefix: "p-", preset_artifacts: { p: record } }, templates: [] });
   assert.ok(!Object.hasOwn(portable.settings, "preset_artifacts"));
-  await assert.rejects(() => computeDesiredPresetState({ settings: { id_prefix: "p-", preset_artifacts: {} } as any, templates: {} }), { code: "invalid_manifest" });
+  await assert.rejects(() => computeDesiredPresetState({ settings: { id_prefix: "p-", preset_artifacts: {} } as PresetSettingsPatch, templates: {} }), { code: "invalid_manifest" });
   const input = { presetId: "p", settings: { id_prefix: "new-" }, templates: {}, seeds: [item] };
   const desired = await computeDesiredPresetState({ ...input, record });
   assert.equal(desired.seeds[0].id, "old-preset-p-0");
-  assert.deepEqual(presetArtifactRecord(desired.settings as any, "p"), record);
+  assert.deepEqual(presetArtifactRecord(desired.settings as Record<string, unknown>, "p"), record);
   assert.equal((await computeDesiredPresetState(input)).seeds[0].id, "new-preset-p-0");
   await assert.rejects(() => computeDesiredPresetState({ ...input, presetId: undefined }), { code: "invalid_artifact_record" });
-  await assert.rejects(() => computeDesiredPresetState({ ...input, record: null as any }), { code: "invalid_artifact_record" });
+  await assert.rejects(() => computeDesiredPresetState({ ...input, record: null as unknown as PresetArtifactRecord }), { code: "invalid_artifact_record" });
   await assert.rejects(() => computeDesiredPresetState({ settings: { id_prefix: "p-" }, templates: {}, record: { version: 1, seedIds: [] } }), { code: "invalid_artifact_record" });
   await assert.rejects(() => computeDesiredPresetState({ ...input, record: { version: 1, seedIds: [] } }), { code: "invalid_artifact_record" });
   await assert.rejects(() => computeDesiredPresetState({ ...input, record: { version: 1, seedIds: ["foreign-id"] } }), { code: "invalid_artifact_record" });
@@ -143,21 +171,21 @@ test("complete planner validates ownership and compares every controlled field w
   assert.equal(artifactValuesEqual(Array(1), Array(1)), true);
   const plain = await computeDesiredPresetState({ settings: { id_prefix: "p-", governance: {} }, templates: {} });
   assert.deepEqual(compareDesiredPresetState(plain, { settings: { id_prefix: "p-", governance: {} }, templates: {}, seeds: {} }), []);
-  for (const settings of [undefined, [], { id_prefix: "p-", governance: null }, { id_prefix: "p-", governance: [] }]) assert.ok(compareDesiredPresetState(plain, { settings: settings as any, templates: {}, seeds: {} }).length > 0);
+  for (const settings of [undefined, [], { id_prefix: "p-", governance: null }, { id_prefix: "p-", governance: [] }]) assert.ok(compareDesiredPresetState(plain, { settings: settings as Record<string, unknown>, templates: {}, seeds: {} }).length > 0);
   const inheritedSeed = Object.create({ "old-preset-p-0": currentItem });
-  assert.ok(compareDesiredPresetState(desired, { settings: desired.settings as any, templates: {}, seeds: inheritedSeed }).includes("items/old-preset-p-0"));
+  assert.ok(compareDesiredPresetState(desired, { settings: desired.settings as Record<string, unknown>, templates: {}, seeds: inheritedSeed }).includes("items/old-preset-p-0"));
 });
 
 test("property: SDK diff requires complete payloads for every declared artifact", async () => {
   for (const id of ["bug-triage", "indie-dev", "open-source", "software-sprint", "startup-roadmap", "kanban", "agent-workflow"]) {
     const definition = requirePresetDefinition(id);
-    const snapshot = { settings: definition.settings as any, templateNames: definition.templates.map(({ name }) => name), templateDocuments: definition.templateDocuments };
+    const snapshot = { settings: definition.settings as Record<string, unknown>, templateNames: definition.templates.map(({ name }) => name), templateDocuments: definition.templateDocuments };
     assert.equal((await computePresetDiff(definition, snapshot)).inSync, true);
     let documentReads = 0;
     const accessorDocuments = { ...definition, get templateDocuments() { documentReads++; return documentReads === 1 ? definition.templateDocuments : {}; } };
     const editedDocuments = structuredClone(definition.templateDocuments!);
     const firstDocument = Object.keys(editedDocuments)[0];
-    if (firstDocument !== undefined) (editedDocuments[firstDocument].options as any).body = "Synthetic manual snapshot drift";
+    if (firstDocument !== undefined) editedDocuments[firstDocument].options.body = "Synthetic manual snapshot drift";
     const documentDiff = await computePresetDiff(accessorDocuments, { ...snapshot, templateDocuments: editedDocuments });
     assert.equal(documentDiff.inSync, firstDocument === undefined);
     if (firstDocument !== undefined) assert.ok(documentDiff.artifacts.includes(`templates/${firstDocument}`));
@@ -197,7 +225,7 @@ test("property: SDK diff requires complete payloads for every declared artifact"
         await assert.rejects(() => computeParameterizedDiff(incomplete, [], {}, snapshot), { code: "invalid_manifest", exitCode: 2 });
       }
     }
-    for (const seedItems of [undefined, null, {}]) await assert.rejects(() => computePresetDiff({ ...definition, seedItems: seedItems as any }, snapshot, { withSeeds: true }), { code: "invalid_manifest", exitCode: 2 });
+    for (const seedItems of [undefined, null, {}]) await assert.rejects(() => computePresetDiff({ ...definition, seedItems: seedItems as unknown as SeedItem[] }, snapshot, { withSeeds: true }), { code: "invalid_manifest", exitCode: 2 });
     await assert.rejects(() => computePresetDiff(definition, snapshot, { prefix: "${param:missing}" }), { code: "unknown_binding", exitCode: 2 });
     for (const [filename, document] of Object.entries(definition.templateDocuments!)) {
       const templateDocuments = { ...definition.templateDocuments, [filename]: { ...document, options: { ...document.options, body: "${param:missing}" } } };
@@ -211,26 +239,25 @@ test("plans and writers retain one snapshot across asynchronous normalization an
   const settings = structuredClone(definition.settings), templates = structuredClone(definition.templateDocuments!), seeds = structuredClone(definition.seedItems!);
   const record = { version: 1 as const, seedIds: ["old-preset-startup-roadmap-0"] };
   const planned = computeDesiredPresetState({ settings, templates, seeds, record, presetId: definition.id, replace: true });
-  settings.id_prefix = "changed-"; (settings.governance as any).preset = "invalid";
-  (Object.values(templates)[0].options as any).body = "${param:missing}";
-  (seeds[0] as any).title = "${param:missing}";
+  settings.id_prefix = "changed-"; (settings.governance as Record<string, unknown>).preset = "invalid";
+  Object.values(templates)[0].options.body = "${param:missing}";
+  seeds[0].title = "${param:missing}";
   record.seedIds[0] = "changed-preset-startup-roadmap-0";
   const desired = await planned;
   assert.equal(desired.settings.id_prefix, definition.settings.id_prefix);
-  assert.equal((desired.settings.governance as any).preset, (definition.settings.governance as any).preset);
+  assert.equal((desired.settings.governance as Record<string, unknown>).preset, (definition.settings.governance as Record<string, unknown>).preset);
   assert.equal(desired.seeds[0].id, "old-preset-startup-roadmap-0");
   assert.deepEqual(desired.seeds[0].item, normalizeSeedArtifact(definition.seedItems![0]));
   assert.deepEqual(desired.templates, Object.entries(definition.templateDocuments!).map(([filename, document]) => ({ filename, document })));
 
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-artifact-capture-")); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const client = new PmClient({ pmRoot: root, noExtensions: true }); await client.init();
+  const root = tempRoot(t, "preset-artifact-capture-");
+  const client = await initClient(root);
   const sdk = createExtensionCommandSdk(root, client);
   const resolved = resolveParameterValues(PARAMETERS, { projectKey: "alpha" });
   const injected = { ...resolved, values: { ...resolved.values }, sources: { ...resolved.sources } };
   const options = { withSeeds: true, force: true, resolvedParameterValues: injected };
   let identityReads = 0;
-  const saved = [console.log, console.warn]; console.log = console.warn = () => {};
-  t.after(() => { [console.log, console.warn] = saved; });
+  silenceCommandLogs(t);
   const applying = applyPreset({ command: "capture", args: [], options, global: {}, pm_root: root, sdk }, {
     label: "Roadmap", get presetId() { identityReads++; return identityReads === 1 ? "startup-roadmap" : "unknown-preset"; }, settings: SETTINGS, templates: TEMPLATES, parameters: PARAMETERS, nextSteps: [],
   });
@@ -244,8 +271,7 @@ test("plans and writers retain one snapshot across asynchronous normalization an
 });
 
 test("stored sensitive prefix refuses seeded comparison against a safe incoming prefix", async (t) => {
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-stored-sensitive-prefix-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "preset-stored-sensitive-prefix-");
   const credential = "sc-0123456789abcdef-", definition = requirePresetDefinition("indie-dev");
   fs.writeFileSync(join(root, "settings.json"), JSON.stringify({ id_prefix: credential }));
   const snapshot = { ...await readWorkspaceSnapshot(root), secretSettingPaths: ["id_prefix"] };
@@ -256,10 +282,7 @@ test("stored sensitive prefix refuses seeded comparison against a safe incoming 
     () => computeParameterizedDiff(definition, [], {}, snapshot, { withSeeds: true }),
     () => computePresetDiff(definition, snapshot, { withSeeds: true, prefix: "override-" }),
     () => computePresetDiff(definition, { ...snapshot, settings: { ...snapshot.settings, preset_artifacts: { [definition.id]: { version: 1, seedIds: [] } } } }),
-  ]) await assert.rejects(compare, (error: any) => {
-    assert.equal(error.code, "invalid_secret_reference"); assert.equal(error.exitCode, 2);
-    assertNoCredentials(String(error), [credential]); return true;
-  });
+  ]) await assert.rejects(compare, (error: unknown) => inspectSecretRefusal(error, credential));
   const unseeded = await computePresetDiff(definition, snapshot);
   assertNoCredentials(JSON.stringify(unseeded), [credential]);
   assert.deepEqual(unseeded.settings.find(({ path }) => path === "id_prefix"), { path: "id_prefix", status: "change", preset: "<redacted>", workspace: "<redacted>" });
@@ -300,30 +323,21 @@ test("stored secret provenance redacts ordinary comparisons across changed JSON 
 
 test("stored sensitive replacement trees refuse safe incoming settings before normalization", async (t) => {
   const definition = requirePresetDefinition("indie-dev"), credential = "synthetic-stored-tree-credential";
-  let attempted = 0;
-  const original = fs.promises.mkdtemp;
-  const mock = t.mock.method(fs.promises, "mkdtemp", (async (prefix: any, options: any) => {
-    if (String(prefix).includes("preset-replacement-")) { attempted++; throw new Error("unexpected normalization tracker"); }
-    return original(prefix, options);
-  }) as typeof fs.promises.mkdtemp);
-  syncBuiltinESMExports();
+  const { mock, attempted } = forbidReplacementScratch(t);
   try {
     for (const tree of ["governance", "validation", "testing"] as const) {
       const incoming = { ...definition, settings: { ...definition.settings, [tree]: { ...definition.settings[tree], legacy_credential: "public-value" } } };
       const snapshot = { settings: { ...definition.settings, [tree]: { ...definition.settings[tree], legacy_credential: credential } }, templateNames: [], secretSettingPaths: [`${tree}.legacy_credential`] };
       const before = JSON.stringify(snapshot);
       for (const compare of [() => computePresetDiff(incoming, snapshot, { replace: true }), () => computeParameterizedDiff(incoming, [], {}, snapshot, { replace: true })]) {
-        await assert.rejects(compare, (error: any) => {
-          assert.equal(error.code, "invalid_secret_reference"); assert.equal(error.exitCode, 2);
-          assertNoCredentials(String(error), [credential]); return true;
-        });
+        await assert.rejects(compare, (error: unknown) => inspectSecretRefusal(error, credential));
       }
       const unseeded = await computePresetDiff(incoming, snapshot);
       assertNoCredentials(JSON.stringify(unseeded), [credential]);
       assert.equal(unseeded.settings.find(({ path }) => path === `${tree}.legacy_credential`)?.workspace, "<redacted>");
       assert.equal(JSON.stringify(snapshot), before);
     }
-    assert.equal(attempted, 0, "stored sensitivity must be checked before normalization starts");
+    assert.equal(attempted(), 0, "stored sensitivity must be checked before normalization starts");
   } finally { mock.mock.restore(); syncBuiltinESMExports(); }
   const permitted = await computePresetDiff(definition, { settings: { ...definition.settings, governance: { preset: "minimal" } }, templateNames: [] }, { replace: true });
   assert.equal(permitted.settings.find(({ path }) => path === "governance.preset")?.workspace, "minimal");
@@ -331,16 +345,10 @@ test("stored sensitive replacement trees refuse safe incoming settings before no
 
 test("replacement diff never materializes legacy sensitive SDK settings in temporary tracker history", async (t) => {
   const credentials = ["sc-0123456789abcdef-", ...secretCorpus()], definition = requirePresetDefinition("indie-dev");
-  let attempted = 0;
-  const original = fs.promises.mkdtemp;
-  const mock = t.mock.method(fs.promises, "mkdtemp", (async (prefix: any, options: any) => {
-    if (String(prefix).includes("preset-replacement-")) { attempted++; throw new Error("unexpected normalization tracker"); }
-    return original(prefix, options);
-  }) as typeof fs.promises.mkdtemp);
-  syncBuiltinESMExports();
+  const { mock, attempted } = forbidReplacementScratch(t);
   try {
-    for (const credential of credentials) for (const tree of ["governance", "validation", "testing"]) {
-      const sensitive = { ...definition, settings: { ...definition.settings, [tree]: { ...(definition.settings as any)[tree], legacy_credential: credential } }, secretSettingPaths: [`${tree}.legacy_credential`] };
+    for (const credential of credentials) for (const tree of ["governance", "validation", "testing"] as const) {
+      const sensitive = { ...definition, settings: { ...definition.settings, [tree]: { ...definition.settings[tree], legacy_credential: credential } }, secretSettingPaths: [`${tree}.legacy_credential`] };
       const snapshot = { settings: sensitive.settings, templateNames: definition.templates.map(({ name }) => name), templateDocuments: definition.templateDocuments };
       assertNoCredentials(JSON.stringify(await computePresetDiff(sensitive, snapshot)), credentials);
       await assert.rejects(() => computePresetDiff(sensitive, snapshot, { replace: true }), { code: "invalid_secret_reference", exitCode: 2 });
@@ -350,13 +358,10 @@ test("replacement diff never materializes legacy sensitive SDK settings in tempo
       const identity = { ...definition, settings: { ...definition.settings, id_prefix: credential }, secretSettingPaths: ["id_prefix"] };
       await assert.rejects(() => computePresetDiff(identity, { settings: identity.settings, templateNames: [] }, { withSeeds: true }), { code: "invalid_secret_reference", exitCode: 2 });
     }
-    assert.equal(attempted, 0, "refusal must precede every temporary tracker write");
+    assert.equal(attempted(), 0, "refusal must precede every temporary tracker write");
   } finally { mock.mock.restore(); syncBuiltinESMExports(); }
-  const originalRm = fs.promises.rm, observed = new Set<string>();
-  const cleanup = t.mock.method(fs.promises, "rm", (async (file: any, options: any) => {
-    if (typeof file === "string" && basename(file).startsWith("preset-replacement-")) { observed.add(file); assertNoCredentials(trackerBytes(file), credentials); }
-    return originalRm(file, options);
-  }) as typeof fs.promises.rm);
+  const observed = new Set<string>();
+  const cleanup = observeReplacementCleanup(t, (file) => { observed.add(file); assertNoCredentials(trackerBytes(file), credentials); });
   syncBuiltinESMExports();
   try {
     for (const credential of credentials) {
@@ -377,11 +382,10 @@ test("replacement diff never materializes legacy sensitive SDK settings in tempo
 });
 
 test("unrelated corrupt seeds cannot manufacture drift after another preset applies successfully", async (t) => {
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-artifact-isolation-")); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const client = new PmClient({ pmRoot: root, noExtensions: true }); await client.init();
+  const root = tempRoot(t, "preset-artifact-isolation-");
+  const client = await initClient(root);
   const sdk = createExtensionCommandSdk(root, client);
-  const saved = [console.log, console.warn]; console.log = console.warn = () => {};
-  t.after(() => { [console.log, console.warn] = saved; });
+  silenceCommandLogs(t);
   /** Apply through the shared writer against a workspace with several owners. */
   const apply = (id: string) => {
     const definition = requirePresetDefinition(id);
@@ -401,28 +405,27 @@ test("unrelated corrupt seeds cannot manufacture drift after another preset appl
 
 test("all setup aliases and both strict diff forms reconcile complete seeded state in JSON and TOON", async (t) => {
   const harness = await createExtensionTestHarness(mod, { name: "pm-presets", capabilities: ["commands", "schema"] });
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-artifact-aliases-")); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const saved = [console.log, console.warn, console.error]; console.log = console.warn = console.error = () => {};
-  t.after(() => { [console.log, console.warn, console.error] = saved; });
+  const root = tempRoot(t, "preset-artifact-aliases-");
+  silenceCommandLogs(t, true);
   for (const preset of ["bug-triage", "indie-dev", "open-source", "software-sprint", "startup-roadmap", "kanban", "agent-workflow"]) {
-    const pmRoot = join(root, preset, ".agents", "pm"), native = new PmClient({ pmRoot, noExtensions: true }); await native.init();
+    const pmRoot = join(root, preset, ".agents", "pm"), native = await initClient(pmRoot);
     for (const type of requirePresetDefinition(preset).itemTypes) await native.schemaAddType(type.name);
     await harness.runCommand({ command: "presets apply", args: [preset], options: { withSeeds: true, force: true, replace: true }, pmRoot });
     assert.ok((await readPresetApplicationHistory(pmRoot)).records[preset], "every SDK/CLI producer namespace must retain audited seed ownership");
     for (const json of [false, true]) for (const rootForm of [false, true]) {
       const result = await harness.runCommand({ command: rootForm ? "presets" : "presets diff", args: rootForm ? [] : [preset], options: { ...(rootForm ? { diff: preset } : {}), strict: true, replace: true }, global: { json }, pmRoot });
-      assert.equal((result.result as any).inSync, true, preset);
+      assert.equal((result.result as { inSync: boolean }).inSync, true, preset);
     }
     const definition = requirePresetDefinition(preset);
     await harness.runCommand({ command: definition.command, options: { force: true }, pmRoot });
     const last = await harness.runCommand({ command: "presets diff", args: [preset], options: { strict: true }, pmRoot });
-    assert.equal((last.result as any).inSync, true);
+    assert.equal((last.result as { inSync: boolean }).inSync, true);
   }
 });
 
 test("artifact reads are complete and read-only, while corrupt items and invalid replacements refuse", async (t) => {
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-artifact-read-")); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const client = new PmClient({ pmRoot: root, noExtensions: true }); await client.init();
+  const root = tempRoot(t, "preset-artifact-read-");
+  const client = await initClient(root);
   assert.deepEqual(await readSeedArtifacts(root, []), {});
   assert.deepEqual(await readSeedArtifacts(root, ["pm-missing"]), {});
   const result = await client.create({ id: "reader", type: "Task", title: "Reader", body: "Complete body", unset: ["parent"] });
@@ -431,42 +434,42 @@ test("artifact reads are complete and read-only, while corrupt items and invalid
   assert.equal((await readSeedArtifacts(root, [id], client))[id].body, "Complete body");
   assert.equal(trackerBytes(root), before);
   const schema = await client.schemaList();
-  await assert.rejects(() => readSeedArtifacts(root, [id], { schemaList: async () => ({ ...schema, counts: { ...schema.counts, total: schema.counts.total + 1 } }) } as any), { code: "artifact_unreadable", exitCode: 2 });
+  await assert.rejects(() => readSeedArtifacts(root, [id], { schemaList: async () => ({ ...schema, counts: { ...schema.counts, total: schema.counts.total + 1 } }) } as unknown as PmClient), { code: "artifact_unreadable", exitCode: 2 });
   fs.writeFileSync(join(root, "tasks", `${id}.toon`), "invalid item");
   await assert.rejects(() => readSeedArtifacts(root, [id]), { code: "artifact_unreadable", exitCode: 2 });
-  await assert.rejects(() => replacementSettings({ id_prefix: "p-", governance: { preset: "invalid" as any } }), { code: "artifact_unreadable" });
+  await assert.rejects(() => replacementSettings({ id_prefix: "p-", governance: { preset: "invalid" as unknown as NonNullable<PresetSettingsPatch["governance"]>["preset"] } }), { code: "artifact_unreadable" });
   const normalized = await replacementSettings({ id_prefix: "p-", governance: { preset: "minimal" } });
-  assert.equal((normalized.governance as any).preset, "minimal");
+  assert.equal((normalized.governance as Record<string, unknown>).preset, "minimal");
 });
 
 test("replacement, ownership corruption and explicitly selected missing seeds always name drift", async (t) => {
   const definition = requirePresetDefinition("startup-roadmap");
-  const snapshot = { settings: definition.settings as any, templateNames: definition.templates.map(({ name }) => name), templateDocuments: definition.templateDocuments };
+  const snapshot = { settings: definition.settings as Record<string, unknown>, templateNames: definition.templates.map(({ name }) => name), templateDocuments: definition.templateDocuments };
   const explicitErrors = await computePresetDiff(definition, { ...snapshot, artifactErrors: ["history/_workspace.jsonl", "settings.json#preset_artifacts", "settings.json#preset_artifacts.startup-roadmap", "settings.json#preset_artifacts.other"] });
   assert.equal(explicitErrors.inSync, false);
   assert.ok(!explicitErrors.artifacts.includes("settings.json#preset_artifacts.other"));
-  const withoutUndefined = await computePresetDiff({ ...definition, settings: { ...definition.settings, ignored: undefined } as any }, snapshot);
+  const withoutUndefined = await computePresetDiff({ ...definition, settings: { ...definition.settings, ignored: undefined } as PresetSettingsPatch }, snapshot);
   assert.ok(!withoutUndefined.settings.some(({ path }) => path === "ignored"));
   await assert.rejects(() => computePresetDiff(definition, snapshot, { withSeeds: true, prefix: "bad_" }), { code: "invalid_artifact_record" });
-  const cloneFailure = { ...definition, templateDocuments: { "bad.json": { options: { body: () => {} } } } as any };
+  const cloneFailure = { ...definition, templateDocuments: { "bad.json": { options: { body: () => {} } } } as unknown as PresetTemplateMap };
   await assert.rejects(() => computePresetDiff(cloneFailure, snapshot), { code: "invalid_manifest" });
   const enrolled = { settings: { ...definition.settings, preset_artifacts: { "startup-roadmap": { version: 1, seedIds: ["road-preset-startup-roadmap-0"] } } }, templateNames: [] };
-  await assert.rejects(() => computePresetDiff({ ...definition, settings: { id_prefix: "road-", governance: { preset: "invalid" as any } } }, enrolled, { replace: true }), { code: "artifact_unreadable" });
+  await assert.rejects(() => computePresetDiff({ ...definition, settings: { id_prefix: "road-", governance: { preset: "invalid" as unknown as NonNullable<PresetSettingsPatch["governance"]>["preset"] } } }, enrolled, { replace: true }), { code: "artifact_unreadable" });
   const freshSeeds = await computePresetDiff(definition, snapshot, { withSeeds: true, prefix: "override-" });
   assert.equal(freshSeeds.inSync, false);
   assert.ok(freshSeeds.artifacts.some((name) => name.startsWith("items/override-preset-")));
   for (const records of [42, { "startup-roadmap": null }, { "startup-roadmap": { version: 1, seedIds: [] } }, { "startup-roadmap": { version: 1, seedIds: ["foreign-id"] } }]) {
-    const result = await computePresetDiff(definition, { ...snapshot, settings: { ...definition.settings, preset_artifacts: records } as any });
+    const result = await computePresetDiff(definition, { ...snapshot, settings: { ...definition.settings, preset_artifacts: records } });
     assert.equal(result.inSync, false);
     assert.ok(result.artifacts.includes("settings.json#preset_artifacts.startup-roadmap"));
   }
   const desired = await computeDesiredPresetState({ settings: definition.settings, templates: definition.templateDocuments!, replace: true });
-  const edited = structuredClone(desired.settings) as any; edited.governance.extra_manual_key = "manual";
+  const edited = structuredClone(desired.settings) as { governance: Record<string, unknown> }; edited.governance.extra_manual_key = "manual";
   const replaceDiff = await computePresetDiff(definition, { ...snapshot, settings: edited }, { replace: true });
   assert.equal(replaceDiff.inSync, false);
   assert.ok(replaceDiff.artifacts.includes("settings.json#governance"));
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-artifact-invalid-record-")); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  await new PmClient({ pmRoot: root, noExtensions: true }).init();
+  const root = tempRoot(t, "preset-artifact-invalid-record-");
+  await initClient(root);
   for (const records of [null, { bad: null }]) {
     const file = join(root, "settings.json"), data = JSON.parse(fs.readFileSync(file, "utf8")); data.preset_artifacts = records; fs.writeFileSync(file, JSON.stringify(data));
     assert.ok((await readWorkspaceSnapshot(root)).artifactErrors!.length > 0);
@@ -480,10 +483,9 @@ test("replacement, ownership corruption and explicitly selected missing seeds al
 });
 
 test("audited ownership survives deletion, and history caching validates exact bytes and isolates results", async (t) => {
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-artifact-history-")); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const saved = [console.log, console.warn]; console.log = console.warn = () => {};
-  t.after(() => { [console.log, console.warn] = saved; });
-  const pmRoot = join(root, "owned"), client = new PmClient({ pmRoot, noExtensions: true }); await client.init();
+  const root = tempRoot(t, "preset-artifact-history-");
+  silenceCommandLogs(t);
+  const pmRoot = join(root, "owned"), client = await initClient(pmRoot);
   const sdk = createExtensionCommandSdk(pmRoot, client);
   await applyPreset({ command: "history", args: [], options: { withSeeds: true, force: true }, global: {}, pm_root: pmRoot, sdk }, { label: "History", presetId: "startup-roadmap", settings: SETTINGS, templates: TEMPLATES, parameters: PARAMETERS, nextSteps: [] });
   const before = trackerBytes(pmRoot), first = await readPresetApplicationHistory(pmRoot);
@@ -500,7 +502,7 @@ test("audited ownership survives deletion, and history caching validates exact b
   assert.ok(removed.artifacts.includes(`items/${seedId}`));
   await assert.rejects(() => applyPreset({ command: "history", args: [], options: { force: true }, global: {}, pm_root: pmRoot, sdk }, { label: "History", presetId: "startup-roadmap", settings: SETTINGS, templates: TEMPLATES, parameters: PARAMETERS, nextSteps: [] }), { code: "invalid_artifact_record" });
   for (let index = 0; index < 18; index++) {
-    const directory = join(root, `cache-${index}`), native = new PmClient({ pmRoot: directory, noExtensions: true }); await native.init();
+    const directory = join(root, `cache-${index}`), native = await initClient(directory);
     const audit = createExtensionCommandSdk(directory, native);
     const history = join(directory, "history", "_workspace.jsonl");
     fs.writeFileSync(history, "");
@@ -518,23 +520,18 @@ test("audited ownership survives deletion, and history caching validates exact b
 
 test("cleanup faults and lock-time ownership changes refuse explicitly without unreported writes", async (t) => {
   let orphan = "";
-  const originalRm = fs.promises.rm;
-  const cleanup = t.mock.method(fs.promises, "rm", (async (file: any, options: any) => {
-    if (typeof file === "string" && basename(file).startsWith("preset-replacement-")) { orphan = file; throw new Error("synthetic cleanup failure"); }
-    return originalRm(file, options);
-  }) as typeof fs.promises.rm);
+  const cleanup = observeReplacementCleanup(t, (file) => { orphan = file; throw new Error("synthetic cleanup failure"); });
   syncBuiltinESMExports();
   try {
     await assert.rejects(() => replacementSettings({ id_prefix: "cleanup-" }), { code: "artifact_unreadable", exitCode: 2 });
     fs.rmSync(orphan, { recursive: true, force: true });
-    await assert.rejects(() => replacementSettings({ id_prefix: "cleanup-", governance: { preset: "invalid" as any } }), { code: "artifact_unreadable", exitCode: 2 });
+    await assert.rejects(() => replacementSettings({ id_prefix: "cleanup-", governance: { preset: "invalid" as unknown as NonNullable<PresetSettingsPatch["governance"]>["preset"] } }), { code: "artifact_unreadable", exitCode: 2 });
   }
   finally { cleanup.mock.restore(); syncBuiltinESMExports(); if (orphan) fs.rmSync(orphan, { recursive: true, force: true }); }
 
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-artifact-owner-race-")); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const saved = [console.log, console.warn]; console.log = console.warn = () => {};
-  t.after(() => { [console.log, console.warn] = saved; });
-  const pmRoot = join(root, "locked"), client = new PmClient({ pmRoot, noExtensions: true }); await client.init();
+  const root = tempRoot(t, "preset-artifact-owner-race-");
+  silenceCommandLogs(t);
+  const pmRoot = join(root, "locked"), client = await initClient(pmRoot);
   const native = createExtensionCommandSdk(pmRoot, client), settings = join(pmRoot, "settings.json");
   const sdk = { ...native, mutateWorkspaceSettings: async (request: Parameters<typeof native.mutateWorkspaceSettings>[0]) => {
     const value = JSON.parse(fs.readFileSync(settings, "utf8"));
@@ -547,12 +544,11 @@ test("cleanup faults and lock-time ownership changes refuse explicitly without u
 });
 
 test("admitted plans refuse missing audits and ownership changes from every competing writer boundary", async (t) => {
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-artifact-admission-")); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const saved = [console.log, console.warn]; console.log = console.warn = () => {};
-  t.after(() => { [console.log, console.warn] = saved; });
+  const root = tempRoot(t, "preset-artifact-admission-");
+  silenceCommandLogs(t);
   const input = { label: "Admission", presetId: "startup-roadmap", settings: SETTINGS, templates: TEMPLATES, parameters: PARAMETERS, nextSteps: [] };
   for (const fault of ["missing-before", "corrupt-before", "missing-after", "corrupt-after", "changed-after", "migrated-after"]) {
-    const pmRoot = join(root, fault), client = new PmClient({ pmRoot, noExtensions: true }); await client.init();
+    const pmRoot = join(root, fault), client = await initClient(pmRoot);
     const sdk = createExtensionCommandSdk(pmRoot, client), context = { command: "admission", args: [], options: { withSeeds: true, force: true }, global: {}, pm_root: pmRoot, sdk };
     await applyPreset(context, input);
     const history = join(pmRoot, "history", "_workspace.jsonl"), settings = join(pmRoot, "settings.json"), lock = join(pmRoot, "locks", "pm-presets-apply.lock");
@@ -571,12 +567,12 @@ test("admitted plans refuse missing audits and ownership changes from every comp
     try {
       if (delayed) {
         const deadline = Date.now() + testTime(10_000), claims = join(pmRoot, "locks", "pm-presets-apply-claims");
-        while (fs.readdirSync(claims).length === 0) { assert.ok(Date.now() < deadline, "application must reach its admission before interference"); await new Promise((resolve) => setTimeout(resolve, 5)); }
+        while (fs.readdirSync(claims).length === 0) { assert.ok(Date.now() < deadline, "application must reach its admission before interference"); await new Promise((resolve) => { setTimeout(resolve, 5); }); }
         await interfere();
       }
       const peerSettings = fs.readFileSync(settings, "utf8"), peerHistory = fs.existsSync(history) ? fs.readFileSync(history, "utf8") : null;
       if (delayed) fs.rmSync(lock);
-      await assert.rejects(pending, (error: any) => error.code === (fault.startsWith("changed") || fault.startsWith("migrated") ? "invalid_artifact_record" : "artifact_unreadable"));
+      await assert.rejects(pending, (caught: unknown) => { const error = caught as { code: string; exitCode: number; remedy: string }; return error.code === (fault.startsWith("changed") || fault.startsWith("migrated") ? "invalid_artifact_record" : "artifact_unreadable"); });
       assert.equal(fs.readFileSync(settings, "utf8"), peerSettings);
       assert.equal(fs.existsSync(history) ? fs.readFileSync(history, "utf8") : null, peerHistory);
     } finally { fs.rmSync(lock, { force: true }); await pending.catch(() => {}); }
@@ -584,17 +580,17 @@ test("admitted plans refuse missing audits and ownership changes from every comp
 });
 
 test("missing capabilities and incomplete native writes never report successful application", async (t) => {
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-artifact-write-fault-")); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "preset-artifact-write-fault-");
   const saved = [console.log, console.warn], output: string[] = [];
   console.log = console.warn = (...values: unknown[]) => { output.push(values.map(String).join(" ")); };
   t.after(() => { [console.log, console.warn] = saved; });
   for (const fault of ["no-client", "no-create", "no-update", "no-schema", "seed-error", "template-directory-error", "template-file-error", "seed-missing", "template-missing", "template-corrupt", "settings-ignored"] as const) {
-    const pmRoot = join(root, fault), client = new PmClient({ pmRoot, noExtensions: true }); await client.init();
+    const pmRoot = join(root, fault), client = await initClient(pmRoot);
     const native = createExtensionCommandSdk(pmRoot, client);
     const fake = { create: client.create.bind(client), update: client.update.bind(client), get: client.get.bind(client), schemaList: client.schemaList.bind(client) };
-    if (fault === "no-create") (fake as any).create = undefined;
-    if (fault === "no-schema") (fake as any).schemaList = undefined;
-    if (fault === "no-update") (fake as any).update = undefined;
+    if (fault === "no-create") Reflect.set(fake, "create", undefined);
+    if (fault === "no-schema") Reflect.set(fake, "schemaList", undefined);
+    if (fault === "no-update") Reflect.set(fake, "update", undefined);
     if (fault === "seed-error") fake.create = async () => { throw new Error("synthetic-private-diagnostic"); };
     if (fault === "template-directory-error") fs.writeFileSync(join(pmRoot, "templates"), "blocked");
     if (fault === "template-file-error") {
@@ -603,27 +599,27 @@ test("missing capabilities and incomplete native writes never report successful 
       fs.mkdirSync(join(pmRoot, "templates", "initiative.json"));
     }
     if (["seed-missing", "template-missing", "template-corrupt"].includes(fault)) fake.create = async (options) => {
-      if (fault === "seed-missing") return { item: { id: options!.id } } as any;
+      if (fault === "seed-missing") return { item: { id: options!.id } } as Awaited<ReturnType<PmClient["create"]>>;
       const result = await client.create(options);
       const file = join(pmRoot, "templates", "initiative.json");
       if (fault === "template-missing") fs.rmSync(file);
       else fs.writeFileSync(file, "{corrupt");
       return result;
     };
-    const sdk = { ...native, client: (fault === "no-client" ? undefined : fake) as any,
+    const sdk = { ...native, client: (fault === "no-client" ? undefined : fake) as unknown as PmClient,
       ...(fault === "settings-ignored" ? { mutateWorkspaceSettings: async () => ({ changed: false, dry_run: false, replayed: false }) } : {}) };
     const before = trackerBytes(pmRoot); output.length = 0;
     const run = () => applyPreset({ command: "fault", args: [], options: { withSeeds: fault !== "settings-ignored", force: true }, global: {}, pm_root: pmRoot, sdk }, {
       label: "Fault", presetId: "startup-roadmap", settings: SETTINGS, templates: TEMPLATES, parameters: PARAMETERS, nextSteps: [],
     });
     const capability = fault.startsWith("no-");
-    await assert.rejects(run, (error: any) => error.code === (capability ? "artifact_capability_missing" : fault.endsWith("error") ? "artifact_write_failed" : "stale_artifacts") && error.exitCode === 2);
+    await assert.rejects(run, (caught: unknown) => { const error = caught as { code: string; exitCode: number; remedy: string }; return error.code === (capability ? "artifact_capability_missing" : fault.endsWith("error") ? "artifact_write_failed" : "stale_artifacts") && error.exitCode === 2; });
     assert.ok(!output.some((line) => line.includes("synthetic-private-diagnostic")));
     if (fault === "template-directory-error") assert.equal((await computePresetDiff(requirePresetDefinition("startup-roadmap"), await readWorkspaceSnapshot(pmRoot))).inSync, false);
     assert.ok(!output.some((line) => line.includes("preset applied. Next steps")), "partial writes must never be called success");
     if (capability) assert.equal(trackerBytes(pmRoot), before);
   }
-  const noAudit = join(root, "no-audit"); await new PmClient({ pmRoot: noAudit, noExtensions: true }).init();
+  const noAudit = join(root, "no-audit"); await initClient(noAudit);
   const noAuditBefore = trackerBytes(noAudit);
   await assert.rejects(() => applyPreset({ command: "fault", args: [], options: {}, global: {}, pm_root: noAudit }, { label: "No audit", settings: { id_prefix: "p-" }, templates: {}, nextSteps: [] }), /audited settings capability/);
   assert.equal(trackerBytes(noAudit), noAuditBefore);
@@ -635,11 +631,10 @@ test("missing capabilities and incomplete native writes never report successful 
 });
 
 test("concurrent first enrollment converges on one managed seed identity under the apply admission", async (t) => {
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-artifact-enrollment-")); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const saved = [console.log, console.warn]; console.log = console.warn = () => {};
-  t.after(() => { [console.log, console.warn] = saved; });
+  const root = tempRoot(t, "preset-artifact-enrollment-");
+  silenceCommandLogs(t);
   for (const force of [false, true]) {
-    const pmRoot = join(root, String(force)), client = new PmClient({ pmRoot, noExtensions: true }); await client.init();
+    const pmRoot = join(root, String(force)), client = await initClient(pmRoot);
     const sdk = createExtensionCommandSdk(pmRoot, client);
     const results = await Promise.allSettled(["alpha", "beta"].map((binding) => applyPreset({ command: "concurrent", args: [], options: { param: `projectKey=${binding}`, withSeeds: true, force }, global: {}, pm_root: pmRoot, sdk }, {
       label: "Concurrent", presetId: "startup-roadmap", settings: SETTINGS, templates: TEMPLATES, parameters: PARAMETERS, nextSteps: [],

@@ -1,12 +1,13 @@
+import { tempRoot, tempWorkspace } from "./support/workspace.ts";
 /** Real non-Git SDK regressions for vendor evolution, audit history and recovery. */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
-import { createExtensionCommandSdk, PmClient } from "@unbrained/pm-cli/sdk";
+import { createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
 import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
 import type { ExtensionCommandSdk } from "@unbrained/pm-cli/sdk/authoring";
 import mod from "../src/index.ts";
@@ -15,11 +16,7 @@ import type { PresetUpgradeReceipt, UpgradeSettings, VersionedPreset } from "../
 
 /** Initialize real SDK state in a directory outside any repository. */
 async function workspace(t: TestContext) {
-  const root = mkdtempSync(join(tmpdir(), "preset-upgrade-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm");
-  const client = new PmClient({ pmRoot, cwd: root, noExtensions: true });
-  await client.init();
+  const { root, pmRoot, client } = await tempWorkspace(t, "preset-upgrade-");
   return { root, pmRoot, client, sdk: createExtensionCommandSdk(pmRoot, client, "preset-upgrade-test", "migration") };
 }
 /** Content-only snapshots deliberately omit access times and disposable runtime indexes. */
@@ -238,8 +235,7 @@ test("CLI commands write private receipts, bound output, refuse bad artifacts an
 });
 
 test("the complete command flow runs with no git executable or enclosing repository", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "preset-upgrade-no-git-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "preset-upgrade-no-git-");
   const script = `
     import {writeFileSync,readFileSync} from 'node:fs';
     import {join} from 'node:path';

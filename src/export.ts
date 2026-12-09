@@ -23,9 +23,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { resolveParameterizedPreset } from "./params.ts";
-import type { PresetSettingsPatch, PresetTemplateMap } from "./presets/shared.ts";
 import { loadTemplateSdk } from "./presets/shared.ts";
-import type { CreateTemplateOptions, StoredCreateTemplateDocument } from "./presets/shared.ts";
+import type { CreateTemplateOptions, PresetSettingsPatch, PresetTemplateMap, StoredCreateTemplateDocument } from "./presets/shared.ts";
 
 /**
  * One template in a workspace export: its name and the option map a re-import

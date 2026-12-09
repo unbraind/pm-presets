@@ -1,8 +1,9 @@
+import { silenceCommandLogs } from "./support/harness.ts";
+import { initClient, tempRoot } from "./support/workspace.ts";
 import { testDepth } from "./support/depth.ts";
 /** Regressions for ownership, retained identities, and every reviewed contract. */
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { stripTypeScriptTypes, syncBuiltinESMExports } from "node:module";
 import { spawnSync } from "node:child_process";
@@ -26,15 +27,14 @@ function generator(seed: number): () => number {
 }
 
 test("property: random pre-existing trackers never grant ownership to collisions or lose retained history", async (t) => {
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-ownership-property-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  t.mock.method(console, "log", () => {}); t.mock.method(console, "warn", () => {});
+  const root = tempRoot(t, "preset-ownership-property-");
+  silenceCommandLogs(t);
   const harness = await createExtensionTestHarness(mod, { name: "pm-presets", capabilities: ["commands", "schema"] });
   const random = generator(170301);
   const modes = ["collision", "matching-collision", "history-collision", "deleted", "partial", "partial-collision", "template", "settings"] as const;
   for (let iteration = 0; iteration < testDepth(40); iteration++) {
     const mode = modes[iteration % modes.length], pmRoot = join(root, String(iteration));
-    const client = new PmClient({ pmRoot, noExtensions: true }); await client.init("indie-");
+    const client = await initClient(pmRoot, undefined, "indie-");
     fs.mkdirSync(join(pmRoot, "locks", "pm-presets-apply-claims"), { recursive: true });
     const sdk = createExtensionCommandSdk(pmRoot, client);
     const definition = requirePresetDefinition("indie-dev"), id = "indie-preset-indie-dev-0";
@@ -100,10 +100,8 @@ test("property: random pre-existing trackers never grant ownership to collisions
 });
 
 test("setup alias refuses explicit seed enrollment before changing tracker state", async (t) => {
-  const pmRoot = fs.mkdtempSync(join(tmpdir(), "preset-setup-option-"));
-  t.after(() => fs.rmSync(pmRoot, { recursive: true, force: true }));
-  const client = new PmClient({ pmRoot, noExtensions: true });
-  await client.init("indie-");
+  const pmRoot = tempRoot(t, "preset-setup-option-");
+  const client = await initClient(pmRoot, undefined, "indie-");
   const sdk = createExtensionCommandSdk(pmRoot, client);
   const harness = await createExtensionTestHarness(mod, { name: "pm-presets", capabilities: ["commands", "schema"] });
   const before = trackerBytes(pmRoot);
@@ -121,8 +119,8 @@ test("settings replacement preserves unowned leaves and ownership metadata is ne
   assert.deepEqual(admitSettingsOwnership({ key: [1] }, { key: [2] }, { "settings.json#/key": true }), { "settings.json#/key": true });
   const portable = buildExportedPreset({ name: "portable", settings: { id_prefix: "p-", preset_ownership: { "templates/idea.json": true } }, templates: [] });
   assert.ok(!Object.hasOwn(portable.settings, "preset_ownership"));
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-ownership-audit-")); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const client = new PmClient({ pmRoot: root, noExtensions: true }); await client.init();
+  const root = tempRoot(t, "preset-ownership-audit-");
+  const client = await initClient(root);
   assert.deepEqual(await verifiedArtifactOwnership(root, {}), {});
   const sdk = createExtensionCommandSdk(root, client);
   await sdk.mutateWorkspaceSettings({ operationId: "unrelated", mutate: (current) => ({ ...current, id_prefix: "other-" }) });
@@ -148,7 +146,7 @@ test("catalog validation isolates a broken manifest and a broken seed from the o
 
 test("non-Linux admission realms allow independent processes to recover absent owners", async (t) => {
   const original = Object.getOwnPropertyDescriptor(process, "platform")!;
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-portable-admission-")); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "preset-portable-admission-");
   const missingProc = t.mock.method(fs, "readlinkSync", () => { throw new Error("No proc filesystem"); });
   syncBuiltinESMExports();
   try {
@@ -203,13 +201,19 @@ test("documented programmatic example runs against the declarations from the ear
   assert.equal(result.status, 0, result.stderr);
 });
 
-test("managed missing-document refusal emits an executable native recovery command", async (t) => {
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-managed-recovery-")); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  t.mock.method(console, "log", () => {}); t.mock.method(console, "warn", () => {});
-  const client = new PmClient({ pmRoot: root, noExtensions: true }); await client.init();
+/** Bind the same enrolled Indie fixture to the command identity each ownership test exercises. */
+function indieSeedOwnershipFixture(root: string, client: PmClient, command: string) {
   const definition = requirePresetDefinition("indie-dev");
-  const context = { command: "recovery", args: [], options: { withSeeds: true, force: true }, global: {}, pm_root: root, sdk: createExtensionCommandSdk(root, client) };
+  const context = { command, args: [], options: { withSeeds: true, force: true }, global: {}, pm_root: root, sdk: createExtensionCommandSdk(root, client) };
   const input = { label: "Indie", presetId: "indie-dev", settings: definition.settings, templates: definition.templateDocuments!, nextSteps: [] };
+  return { context, input };
+}
+
+test("managed missing-document refusal emits an executable native recovery command", async (t) => {
+  const root = tempRoot(t, "preset-managed-recovery-");
+  silenceCommandLogs(t);
+  const client = await initClient(root);
+  const { context, input } = indieSeedOwnershipFixture(root, client, "recovery");
   await applyPreset(context, input);
   const id = "indie-preset-indie-dev-0", history = fs.readFileSync(join(root, "history", `${id}.jsonl`), "utf8");
   fs.rmSync(join(root, "tasks", `${id}.toon`));
@@ -226,17 +230,21 @@ test("managed missing-document refusal emits an executable native recovery comma
   await applyPreset(context, input);
 });
 
+/** Restore the seed fixture after the serial failure scenario. */
+function restoreIndieSeeds(seeds: typeof PRESET_SEEDS[string]): void {
+  PRESET_SEEDS["indie-dev"] = seeds;
+}
+
 test("a failed native seed creation never reserves ownership of a later unrelated item", async (t) => {
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-seed-failed-birth-")); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  t.mock.method(console, "log", () => {}); t.mock.method(console, "warn", () => {});
-  const client = new PmClient({ pmRoot: root, noExtensions: true }); await client.init();
-  const definition = requirePresetDefinition("indie-dev"), context = { command: "birth", args: [], options: { withSeeds: true, force: true }, global: {}, pm_root: root, sdk: createExtensionCommandSdk(root, client) };
-  const input = { label: "Indie", presetId: "indie-dev", settings: definition.settings, templates: definition.templateDocuments!, nextSteps: [] };
+  const root = tempRoot(t, "preset-seed-failed-birth-");
+  silenceCommandLogs(t);
+  const client = await initClient(root);
+  const { context, input } = indieSeedOwnershipFixture(root, client, "birth");
   const seeds = PRESET_SEEDS["indie-dev"];
   try {
     PRESET_SEEDS["indie-dev"] = [{ type: "NotRegistered", title: "Native failure" }];
     await assert.rejects(() => applyPreset(context, input), { code: "artifact_write_failed" });
-  } finally { PRESET_SEEDS["indie-dev"] = seeds; }
+  } finally { restoreIndieSeeds(seeds); }
   await client.create({ id: "indie-preset-indie-dev-0", type: "Task", title: "Unrelated after failure" });
   const before = trackerBytes(root);
   await assert.rejects(() => applyPreset(context, input), { code: "artifact_conflict" });
@@ -244,8 +252,8 @@ test("a failed native seed creation never reserves ownership of a later unrelate
 });
 
 test("birth verification refuses unknown, foreign and corrupt native history without adopting it", async (t) => {
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-birth-verification-")); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const client = new PmClient({ pmRoot: root, noExtensions: true }); await client.init();
+  const root = tempRoot(t, "preset-birth-verification-");
+  const client = await initClient(root);
   assert.equal(await seedOwnershipProven(root, "pm-missing", undefined), false);
   assert.equal(await seedOwnershipProven(root, "pm-missing", true), false);
   assert.equal(await seedOwnershipProven(root, "pm-missing", "token"), false);
@@ -275,9 +283,9 @@ test("birth verification refuses unknown, foreign and corrupt native history wit
 });
 
 test("exclusive template creation refuses late collisions without publishing an ownership receipt", async (t) => {
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-template-race-")); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  t.mock.method(console, "log", () => {}); t.mock.method(console, "warn", () => {});
-  const client = new PmClient({ pmRoot: root, noExtensions: true }); await client.init();
+  const root = tempRoot(t, "preset-template-race-");
+  silenceCommandLogs(t);
+  const client = await initClient(root);
   const context = { command: "template-race", args: [], options: {}, global: {}, pm_root: root, sdk: createExtensionCommandSdk(root, client) };
   const input = { label: "Race", settings: { id_prefix: "race-" }, templates: { "race.json": storedTemplate("race", { type: "Task" }) }, nextSteps: [] };
   const file = join(root, "templates", "race.json"), native = fs.writeFileSync;
@@ -295,10 +303,10 @@ test("exclusive template creation refuses late collisions without publishing an 
 });
 
 test("provenance changes and audit faults during template publication stay typed and never grant ownership", async (t) => {
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-template-audit-fault-")); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  t.mock.method(console, "log", () => {}); t.mock.method(console, "warn", () => {});
+  const root = tempRoot(t, "preset-template-audit-fault-");
+  silenceCommandLogs(t);
   for (const fault of ["before-settings", "before-receipt", "corrupt-receipt-audit"] as const) {
-    const pmRoot = join(root, fault), client = new PmClient({ pmRoot, noExtensions: true }); await client.init();
+    const pmRoot = join(root, fault), client = await initClient(pmRoot);
     const file = join(pmRoot, "templates", "receipt.json"), settings = join(pmRoot, "settings.json");
     const nativeRead = fs.readFileSync, nativeWrite = fs.writeFileSync;
     let reads = 0, published = false, injected = false;
@@ -343,10 +351,10 @@ test("native collision classification excludes unrelated transport and schema fa
 });
 
 test("native create races refuse live and retained-history collisions without adopting their birth", async (t) => {
-  const root = fs.mkdtempSync(join(tmpdir(), "preset-native-identity-race-")); t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  t.mock.method(console, "log", () => {}); t.mock.method(console, "warn", () => {});
+  const root = tempRoot(t, "preset-native-identity-race-");
+  silenceCommandLogs(t);
   for (const historyOnly of [false, true]) {
-    const pmRoot = join(root, String(historyOnly)), client = new PmClient({ pmRoot, noExtensions: true }); await client.init();
+    const pmRoot = join(root, String(historyOnly)), client = await initClient(pmRoot);
     const id = "indie-preset-indie-dev-0", native = fs.promises.open;
     let audits = 0, injected = false;
     const hook = t.mock.method(fs.promises, "open", (async (...args: Parameters<typeof fs.promises.open>) => {

@@ -1,21 +1,17 @@
+import { tempRoot, tempWorkspace, snapshotFiles } from "./support/workspace.ts";
 /** Real SDK contracts and pure provider snapshots exercise identical negotiation semantics. */
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { PmClient, getWorkspaceContracts, createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
+import { getWorkspaceContracts, createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
 import type { WorkspaceContracts } from "@unbrained/pm-cli/sdk";
 import type { CommandHandlerContext } from "@unbrained/pm-cli/sdk/authoring";
 import { compilePresetPlan, bundledPresetComposition, summarizePresetPlan, PlanRefusal } from "../src/plan.ts";
 import type { PresetComposition, PresetPlanTarget } from "../src/plan.ts";
 import { readDirectoryPlanTarget, runPresetPlan } from "../src/plan-command.ts";
 
-/** Exact snapshots include settings and append-only history, excluding disposable read indexes. */
-function snapshot(root: string) {
-  return Object.fromEntries(readdirSync(root, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile() && !entry.parentPath.includes("cache"))
-    .map((entry) => [join(entry.parentPath, entry.name).slice(root.length), readFileSync(join(entry.parentPath, entry.name), "utf8")]));
-}
+const snapshot = (root: string) => snapshotFiles(root, (parent) => !parent.includes("cache"));
 /** Check category, safe diagnostics and the host's refusal status together. */
 function refusal(code: string) {
   return (error: unknown) => error instanceof PlanRefusal && error.code === code && error.exitCode === 2 && error.remedy.length > 20;
@@ -52,11 +48,7 @@ test("missing required contracts refuse; optional features omit atomically on bo
 });
 
 test("live SDK schema and extension contracts select every exact prerequisite without changing the tracker", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "preset-plan-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm");
-  const client = new PmClient({ pmRoot, cwd: root, noExtensions: true });
-  await client.init();
+  const { root, pmRoot, client } = await tempWorkspace(t, "preset-plan-");
   await client.schemaAddField("confidence_hint", { type: "string" });
   const extension = join(pmRoot, "extensions", "plan-fixture");
   mkdirSync(extension, { recursive: true });
@@ -137,8 +129,7 @@ test("compact reports disclose truncation and complete required/optional counts"
 });
 
 test("CLI boundary accepts explicit database snapshots and preserves typed structured failures", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "preset-plan-artifacts-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "preset-plan-artifacts-");
   const file = join(root, "composition.json"), targetFile = join(root, "target.json");
   writeFileSync(file, JSON.stringify(composition));
   writeFileSync(targetFile, JSON.stringify({ ...target, backend: "database" }));

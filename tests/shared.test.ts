@@ -1,3 +1,5 @@
+import { collectLogLines, captureCommandLogs, silenceCommandLogs } from "./support/harness.ts";
+import { tempRoot, tempWorkspace } from "./support/workspace.ts";
 /**
  * Behavioural tests for shared option helpers, applyPreset, and template commands.
  * Imports the TypeScript sources directly so coverage is measured on the lines
@@ -5,14 +7,7 @@
  */
 
 import assert from "node:assert/strict";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
@@ -43,10 +38,7 @@ import {
 
 /** Create an initialized temp pm root and delete it after the test. */
 async function workspace(t: TestContext): Promise<string> {
-  const root = mkdtempSync(join(tmpdir(), "pm-presets-shared-"));
-  const pmDir = join(root, ".agents", "pm");
-  await new PmClient({ pmRoot: pmDir, cwd: root, noExtensions: true }).init();
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { pmRoot: pmDir } = await tempWorkspace(t, "pm-presets-shared-");
   return pmDir;
 }
 
@@ -112,16 +104,13 @@ test("CommandError defaults to GENERIC_FAILURE", () => {
   assert.strictEqual(error.name, "CommandError");
 });
 
+/** Minimal settings payload shared by the bad-workspace cases. */
+const indieSettingsOnly = { label: "Indie dev", settings: { id_prefix: "indie-" }, templates: {}, nextSteps: [] };
+
 test("applyPreset refuses an uninitialized workspace", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "pm-presets-missing-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "pm-presets-missing-");
   try {
-    await applyPreset(context(join(root, ".agents", "pm")), {
-      label: "Indie dev",
-      settings: { id_prefix: "indie-" },
-      templates: {},
-      nextSteps: [],
-    });
+    await applyPreset(context(join(root, ".agents", "pm")), indieSettingsOnly);
     assert.fail("expected throw");
   } catch (error) {
     assert.ok(error instanceof CommandError);
@@ -132,10 +121,7 @@ test("applyPreset refuses an uninitialized workspace", async (t) => {
 
 test("applyPreset dry-run previews merge output without writing templates", async (t) => {
   const pmDir = await workspace(t);
-  const lines: string[] = [];
-  t.mock.method(console, "log", (...args: unknown[]) => {
-    lines.push(args.map(String).join(" "));
-  });
+  const lines = collectLogLines(t);
   const before = readFileSync(join(pmDir, "settings.json"), "utf8");
   await applyPreset(context(pmDir, { options: { dryRun: true, prefix: "tmp-" } }), {
     label: "Indie dev",
@@ -216,9 +202,8 @@ test("applyPreset preview respects existing templates and force without writes",
   const templatePath = join(pmDir, "templates", "idea.json");
   const original = readFileSync(templatePath, "utf8");
   const before = readFileSync(join(pmDir, "settings.json"), "utf8");
-  const lines: string[] = [];
+  const lines = collectLogLines(t);
   const warnings: string[] = [];
-  t.mock.method(console, "log", (...args: unknown[]) => { lines.push(args.map(String).join(" ")); });
   t.mock.method(console, "warn", (...args: unknown[]) => { warnings.push(args.map(String).join(" ")); });
   const input = { label: "Preview", settings: { id_prefix: "preview-" }, templates: { "idea.json": storedTemplate("idea", { type: "Decision", priority: "9" }) }, nextSteps: [] };
   await applyPreset(context(pmDir, { options: { dryRun: true, replace: true } }), { ...input, templates: { "idea.json": storedTemplate("idea", { type: "Task", priority: "1" }) } });
@@ -248,38 +233,22 @@ test("applyPreset rejects a template map key that does not match the document na
 
 test("applyPreset reports unreadable and non-object settings.json", async (t) => {
   const pmDir = await workspace(t);
-  writeFileSync(join(pmDir, "settings.json"), "{not json");
-  try {
-    await applyPreset(context(pmDir), {
-      label: "Indie dev",
-      settings: { id_prefix: "indie-" },
-      templates: {},
-      nextSteps: [],
+  const cases = [
+    ["{not json", /Failed to read settings.json/],
+    ["[1]\n", /settings.json must contain a JSON object/],
+  ] as const;
+  for (const [bytes, message] of cases) {
+    writeFileSync(join(pmDir, "settings.json"), bytes);
+    await assert.rejects(() => applyPreset(context(pmDir), indieSettingsOnly), (error: unknown) => {
+      assert.ok(error instanceof CommandError);
+      assert.match(error.message, message);
+      return true;
     });
-    assert.fail("expected throw");
-  } catch (error) {
-    assert.ok(error instanceof CommandError);
-    assert.match(error.message, /Failed to read settings.json/);
-  }
-
-  writeFileSync(join(pmDir, "settings.json"), "[1]\n");
-  try {
-    await applyPreset(context(pmDir), {
-      label: "Indie dev",
-      settings: { id_prefix: "indie-" },
-      templates: {},
-      nextSteps: [],
-    });
-    assert.fail("expected throw");
-  } catch (error) {
-    assert.ok(error instanceof CommandError);
-    assert.match(error.message, /settings.json must contain a JSON object/);
   }
 });
 
 test("every bundled setup handler writes its id_prefix", async (t) => {
-  t.mock.method(console, "log", () => {});
-  t.mock.method(console, "warn", () => {});
+  silenceCommandLogs(t);
   const handlers: Array<{ idPrefix: string; run: (ctx: CommandHandlerContext) => Promise<void> }> = [
     { idPrefix: "bug-", run: runBugTriageSetup },
     { idPrefix: "indie-", run: runIndieDevSetup },
@@ -315,8 +284,7 @@ test("runTemplatesList shadows builtins with user files and ignores stray names"
 });
 
 test("runTemplatesList requires an initialized tracker and tolerates a missing templates directory", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "pm-presets-uninit-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "pm-presets-uninit-");
   try {
     await runTemplatesList(context(join(root, ".agents", "pm")));
     assert.fail("expected throw");
@@ -404,9 +372,7 @@ test("runTemplatesShow recovers incomplete documents and rejects invalid ones", 
 });
 
 test("applyPreset refuses literal secrets and summarizes only external references", async (t) => {
-  const logs: string[] = [];
-  t.mock.method(console, "log", (...args: unknown[]) => logs.push(args.map(String).join(" ")));
-  t.mock.method(console, "warn", () => {});
+  const logs = captureCommandLogs(t);
   const pmDir = await workspace(t);
   const input = {
     label: "Parameterized", settings: { id_prefix: "k-" }, templates: {},
