@@ -10,7 +10,7 @@
  * governance stay host-owned. The argv builder below is presentation-only:
  * existing dry-run consumers can still display a manual create command.
  */
-import { CommandError } from "./presets/shared.js";
+import { CommandError } from "./presets/errors.js";
 import { PRESET_PARAMETERS } from "./registry.js";
 import { collectParameterValues, resolveSeedsWithParameters } from "./params.js";
 /** Built-in-only seed items keyed by preset id. */

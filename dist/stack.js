@@ -1,4 +1,5 @@
 /** Catalog ownership adapter; host profile planning and settings normalization own target semantics. */
+import { canonicalJsonWithSortedKeys, isPlainJsonObject, setJsonProperty } from "./json-object.js";
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -10,7 +11,6 @@ import { resolvedSeedsForPreset } from "./seeds.js";
 import { loadTemplateSdk, mergePresetSettings } from "./presets/shared.js";
 import { ParameterRefusal } from "./params.js";
 import { resolveSimulationSdk } from "./sdk-loader.js";
-import { setJsonProperty } from "./json-object.js";
 import { normalizeSeedArtifact } from "./desired-state.js";
 import { readSeedTypes } from "./artifact-reader.js";
 /** A usage refusal carries a stable category and a concrete corrective action. */
@@ -29,17 +29,13 @@ export class StackRefusal extends Error {
         this.remedy = remedy;
     }
 }
-/** Recognize plain JSON objects, excluding custom prototypes. */
-function object(value) {
-    return value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
-}
 /** Fail the single request schema before any provider or filesystem access. */
 function invalid() {
     throw new StackRefusal("invalid_input", "Use {selections:[{preset,settings?,templates?,seeds?}],choices?:{conflictPointer:preset}}; select 1-7 unique bundled ids, boolean flags, and at most 128 choices. See the stack example.");
 }
 /** Strict boundary: reject accessors, hidden properties, sparse arrays, extra keys and unbounded inputs. */
 function parseInput(input) {
-    if (!object(input))
+    if (!isPlainJsonObject(input))
         invalid();
     const own = Reflect.ownKeys(input);
     if (own.some((key) => typeof key !== "string" || !["selections", "choices"].includes(key)
@@ -56,7 +52,7 @@ function parseInput(input) {
         if (!descriptor || !Object.hasOwn(descriptor, "value"))
             invalid();
         const entry = descriptor.value;
-        if (!object(entry) || Reflect.ownKeys(entry).some((key) => typeof key !== "string"
+        if (!isPlainJsonObject(entry) || Reflect.ownKeys(entry).some((key) => typeof key !== "string"
             || !["preset", "settings", "templates", "seeds"].includes(key)
             || !Object.getOwnPropertyDescriptor(entry, key)?.enumerable || !Object.hasOwn(Object.getOwnPropertyDescriptor(entry, key), "value")))
             invalid();
@@ -72,7 +68,7 @@ function parseInput(input) {
         parsed.push(selection);
     }
     const choices = input.choices === undefined ? {} : input.choices;
-    if (!object(choices) || Reflect.ownKeys(choices).length > 128)
+    if (!isPlainJsonObject(choices) || Reflect.ownKeys(choices).length > 128)
         invalid();
     for (const key of Reflect.ownKeys(choices)) {
         if (typeof key !== "string" || key.length > 512 || !/^\/(settings|templates|seeds)\/.+/.test(key))
@@ -83,19 +79,11 @@ function parseInput(input) {
     }
     return { selections: parsed.sort((a, b) => a.preset < b.preset ? -1 : 1), choices: { ...choices } };
 }
-/** Stable key-order comparison for bundled JSON values and host canonical snapshots. */
-function canonical(value) {
-    if (Array.isArray(value))
-        return `[${value.map(canonical).join(",")}]`;
-    if (object(value))
-        return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`;
-    return String(JSON.stringify(value));
-}
 /** Encode one JSON pointer segment without conflating slashes or tildes. */
 function escape(value) { return value.replaceAll("~", "~0").replaceAll("/", "~1"); }
 /** Flatten settings leaves only; arrays and empty objects remain atomic. */
 function leaves(value, prefix = "") {
-    if (object(value) && Object.keys(value).length > 0) {
+    if (isPlainJsonObject(value) && Object.keys(value).length > 0) {
         return new Map(Object.keys(value).sort().flatMap((key) => [...leaves(value[key], `${prefix}/${escape(key)}`)]));
     }
     return new Map([[prefix, value]]);
@@ -145,7 +133,7 @@ export async function planPresetStack(pmRoot, sdk, input) {
     const ownership = [];
     const resolved = new Map();
     for (const [path, entries] of [...candidates].sort(([a], [b]) => a < b ? -1 : 1)) {
-        const conflict = new Set(entries.map(({ value }) => canonical(value))).size > 1;
+        const conflict = new Set(entries.map(({ value }) => canonicalJsonWithSortedKeys(value))).size > 1;
         const choice = request.choices[path];
         if (choice && (!conflict || !entries.some(({ owner }) => owner === choice)))
             invalid();
@@ -205,11 +193,11 @@ export async function planPresetStack(pmRoot, sdk, input) {
             await rm(scratch, { recursive: true, force: true });
         }
         const normalized = leaves(stackSettingsPreview(preview), "/settings");
-        if ([...resolved].some(([path, { value }]) => path.startsWith("/settings/") && canonical(normalized.get(path)) !== canonical(value))) {
+        if ([...resolved].some(([path, { value }]) => path.startsWith("/settings/") && canonicalJsonWithSortedKeys(normalized.get(path)) !== canonicalJsonWithSortedKeys(value))) {
             throw new StackRefusal("normalization_conflict", "Host governance normalization changes a selected setting. Choose coherent owners for governance and mirrored validation leaves, or select settings from just one preset, then replan.");
         }
         const old = leaves(before, "/settings");
-        const settingsChanges = [...new Set([...old.keys(), ...normalized.keys()])].sort().filter((path) => canonical(old.get(path)) !== canonical(normalized.get(path)));
+        const settingsChanges = [...new Set([...old.keys(), ...normalized.keys()])].sort().filter((path) => canonicalJsonWithSortedKeys(old.get(path)) !== canonicalJsonWithSortedKeys(normalized.get(path)));
         const hostPlan = host.planProfileApplication(profile, { typesRaw: null, statusesRaw: null, fieldsRaw: null, workflows: [], settings: before, templates: currentTemplates, installedPackages: new Set() });
         return { ...base, profile, hostPlan, settingsPatch: patch, settingsChanges, seeds };
     }

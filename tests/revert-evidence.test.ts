@@ -1,8 +1,9 @@
+import { stagePackageFixture } from "./support/process-fixtures.ts";
+import { tempRoot } from "./support/workspace.ts";
 /** Adversarial real-process checks for complete, correctly attributed behavioral evidence. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { inspect } from "node:util";
@@ -40,8 +41,7 @@ function runFixture(root: string, source: readonly string[], args: string[] = []
 }
 
 test("evidence requires every named test without skips, todo, cancellation or filtered omissions", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "presets-evidence-inventory-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "presets-evidence-inventory-");
   assert.equal(assertNamedResults(runFixture(root, declarations()), names), 4);
   for (let slot = 0; slot < names.length; slot++) {
     for (const mode of ["missing", "skip", "todo", "assert", "error", "cancelled"]) {
@@ -56,8 +56,7 @@ test("evidence requires every named test without skips, todo, cancellation or fi
 });
 
 test("mutation evidence requires the intended named assertion and passes every other test", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "presets-evidence-origin-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "presets-evidence-origin-");
   for (let slot = 0; slot < names.length; slot++) {
     const failed = runFixture(root, declarations(slot, "assert"));
     assert.equal(assertNamedResults(failed, names, names[slot]), 4);
@@ -73,8 +72,7 @@ test("mutation evidence requires the intended named assertion and passes every o
 });
 
 test("evidence rejects malformed, duplicate, nested, interrupted and truncated terminal records", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "presets-evidence-records-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "presets-evidence-records-");
   const baseline = runFixture(root, declarations());
   const rows = baseline.stdout.trim().split("\n").map((line): Record<string, unknown> => JSON.parse(line));
   for (let slot = 0; slot < names.length; slot++) {
@@ -95,8 +93,7 @@ test("evidence rejects malformed, duplicate, nested, interrupted and truncated t
 });
 
 test("evidence diagnostics identify public runner files and required slots without exposing private payloads", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "presets-evidence-diagnostics-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "presets-evidence-diagnostics-");
   const baseline = runFixture(root, declarations());
   assert.equal(assertNamedResults(baseline, names), names.length);
   const rows = baseline.stdout.trim().split("\n").map((line): Record<string, unknown> => JSON.parse(line));
@@ -115,7 +112,7 @@ test("evidence diagnostics identify public runner files and required slots witho
     assert.throws(() => assertNamedResults({ ...baseline, stdout }, names), (error: unknown) => {
       const message = inspect(error);
       assert.match(message, /unexpected test result:/);
-      if (typeof name === "string" && name.endsWith(".test.ts")) assert.match(message, /tests[\/]\w[\w-]*\.test\.ts/);
+      if (typeof name === "string" && name.endsWith(".test.ts")) assert.match(message, /tests[/]\w[\w-]*\.test\.ts/);
       assertNoCredentials(message, [secret]);
       assert.ok(!message.includes(root));
       return true;
@@ -152,12 +149,10 @@ test("evidence diagnostics identify public runner files and required slots witho
 });
 
 test("the actual verifier never prints success for incomplete baselines or unrelated assertion failures", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "presets-evidence-verifier-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  cpSync(join(repo, "src"), join(root, "src"), { recursive: true });
-  mkdirSync(join(root, "tests/fixtures"), { recursive: true });
-  for (const file of ["package.json", "tests/fixtures/typed-binding-revert.ts", "tests/fixtures/revert-evidence.ts", "tests/fixtures/params-secret-oracle.ts"]) cpSync(join(repo, file), join(root, file));
-  symlinkSync(realpathSync(join(repo, "node_modules")), join(root, "node_modules"), process.platform === "win32" ? "junction" : "dir");
+  const root = tempRoot(t, "presets-evidence-verifier-");
+  stagePackageFixture(repo, root, ["src", "package.json", "tests/fixtures/typed-binding-revert.ts",
+    "tests/fixtures/revert-evidence.ts", "tests/fixtures/params-secret-oracle.ts", "tests/support/workspace.ts",
+    "tests/support/process-fixtures.ts", "tests/support/harness.ts"]);
   /** Exercise the real entrypoint in a disposable package, including its output ordering. */
   function verify(source: readonly string[]) {
     writeFileSync(join(root, "tests/typed-binding-hardening.test.ts"), header + source.join("\n"));

@@ -29,7 +29,7 @@ export async function readSeedTypes(pmRoot: string, client?: PmClient): Promise<
 export async function readSeedArtifacts(pmRoot: string, ids: readonly string[], client?: PmClient): Promise<Record<string, Record<string, unknown>>> {
   if (ids.length === 0) return {};
   try {
-    const sdk = createRequire(import.meta.url)(resolveSimulationSdk([import.meta.url, process.argv[1]])) as typeof import("@unbrained/pm-cli/sdk");
+    const sdk = createRequire(import.meta.url)(resolveSimulationSdk([import.meta.url, process.argv[1]])) as typeof Host;
     const settings = await sdk.readSettings(pmRoot);
     const registry = sdk.resolveItemTypeRegistry(settings);
     const types = await readSeedSchema(pmRoot, client);

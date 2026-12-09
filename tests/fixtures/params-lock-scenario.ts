@@ -49,7 +49,7 @@ export async function verifyLockInterleavings(t: TestContext, moduleFile: string
       while (!existsSync(join(root, name))) {
         if (worker.child.exitCode !== null) { await worker.done; assert.fail(`Missing worker phase ${name}`); }
         assert.ok(Date.now() < deadline, `Worker phase timed out: ${name}`);
-        await new Promise((resolveWait) => setTimeout(resolveWait, 10));
+        await new Promise((resolveWait) => { setTimeout(resolveWait, 10); });
       }
     }
     try {

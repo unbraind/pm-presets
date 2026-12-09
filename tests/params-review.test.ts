@@ -1,3 +1,11 @@
+import { captureCommandLogs, presetHarness, silenceCommandLogs } from "./support/harness.ts";
+import { tempWorkspace } from "./support/workspace.ts";
+import { bundledPresetComposition } from "../src/plan.ts";
+import { PRESET_SEEDS, resolvedSeedsForPreset, planSeeds, seedPresetItems, runPresetSeeds } from "../src/seeds.ts";
+import { computeParameterizedDiff, computePresetDiff } from "../src/diff.ts";
+import { collectSecretSettingPaths, redactSecretValuesDeep, collectParameterValues, resolveParameterValues, resolveParameterizedPreset, buildParameterViews, assertResolvedParameterValues } from "../src/params.ts";
+import { planPresetStack } from "../src/stack.ts";
+import { existsSync, readFileSync, rmSync, utimesSync, writeFileSync, mkdirSync } from "node:fs";
 import { testDepth } from "./support/depth.ts";
 /**
  * params-review.test.ts — adversarial regression tests for the re-review
@@ -16,49 +24,25 @@ import { testDepth } from "./support/depth.ts";
  */
 
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 
-import { createExtensionTestHarness, type ExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
+import { type ExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
 import { PmClient as Client, readSettings, createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
 import type { CommandHandlerContext } from "@unbrained/pm-cli/sdk/authoring";
 
-import mod from "../src/index.ts";
-import { applyPreset } from "../src/presets/shared.ts";
-import { computeParameterizedDiff } from "../src/diff.ts";
-import { collectSecretSettingPaths, redactSecretValuesDeep } from "../src/params.ts";
-import { collectPresetParameterIssues, projectPresetDefinition, requirePresetDefinition, type PresetDefinition } from "../src/catalog.ts";
+import { collectPresetParameterIssues, projectPresetDefinition, type PresetDefinition } from "../src/catalog.ts";
 import { resolvePresetApplication, contextWithResolvedParameters } from "../src/apply-command.ts";
 import { PRESET_PARAMETERS } from "../src/registry.ts";
-import { PRESET_SEEDS } from "../src/seeds.ts";
 import { SETTINGS as ROADMAP_SETTINGS, TEMPLATES as ROADMAP_TEMPLATES, PARAMETERS as ROADMAP_PARAMETERS } from "../src/presets/startup-roadmap/index.ts";
-import { storedTemplate, type PresetSettingsPatch, type PresetTemplateMap } from "../src/presets/shared.ts";
+import { applyPreset, storedTemplate, type PresetSettingsPatch, type PresetTemplateMap } from "../src/presets/shared.ts";
 import type { PresetParameter, PresetParameterManifest, ResolvedParameterValues } from "../src/params.ts";
 
-/** Activate pm-presets through pm's real extension loader, once per process. */
-let cachedHarness: Promise<ExtensionTestHarness> | undefined;
-
-/** Lazily start (or reuse) the shared extension harness. */
-function activatePresets(): Promise<ExtensionTestHarness> {
-  cachedHarness ??= (async () => {
-    const harness = await createExtensionTestHarness(mod, {
-      name: "pm-presets",
-      capabilities: ["commands", "schema"],
-    });
-    assert.deepEqual(harness.activation.failed, []);
-    return harness;
-  })();
-  return cachedHarness;
-}
+const activatePresets = presetHarness();
 
 /** Create an initialized non-git temp pm root and clean it up afterwards. */
 async function workspace(t: TestContext): Promise<{ root: string; pmDir: string }> {
-  const root = mkdtempSync(join(tmpdir(), "pm-presets-review-"));
-  const pmDir = join(root, ".agents", "pm");
-  await new Client({ pmRoot: pmDir, cwd: root, noExtensions: true }).init();
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { root, pmRoot: pmDir } = await tempWorkspace(t, "pm-presets-review-");
   return { root, pmDir };
 }
 
@@ -82,6 +66,16 @@ const SECRET_PRESET = {
   parameters: [{ name: "token", type: "secret", required: true }] as PresetParameterManifest,
   nextSteps: [],
 };
+
+/** Install or restore the complete seed fixture for a serial test. */
+function setRoadmapSeeds(seeds: typeof PRESET_SEEDS[string]): void {
+  PRESET_SEEDS["startup-roadmap"] = seeds;
+}
+
+/** Install a single feature seed, varying only the binding under test. */
+function setRoadmapSeedTitle(title: string): void {
+  setRoadmapSeeds([{ type: "Feature", title, priority: "2", tags: "roadmap", body: "x" }]);
+}
 
 /** Replace one bundled preset's manifest IN PLACE (catalog, boundary and handlers alias the same array). */
 function replaceManifest(id: keyof typeof PRESET_PARAMETERS, manifest: PresetParameterManifest): PresetParameterManifest {
@@ -115,11 +109,38 @@ async function captureOutput(run: () => Promise<void>): Promise<string[]> {
   return logs;
 }
 
-test("dry-run apply emits the unresolved external secret reference", async (t) => {
+/** Capture apply output for the same external reference in both write modes. */
+async function applyReference(t: TestContext, options: Record<string, unknown> = {}) {
   const { pmDir } = await workspace(t);
   const client = new Client({ pmRoot: pmDir, noExtensions: true });
   const logs = await captureOutput(() =>
-    applyPreset(context(pmDir, client, { param: ["token=@REVIEW_TOKEN"], dryRun: true }), SECRET_PRESET));
+    applyPreset(context(pmDir, client, { param: ["token=@REVIEW_TOKEN"], ...options }), SECRET_PRESET));
+  return { logs, pmDir };
+}
+
+/** Exercise literal credentials at the same authored secret-bearing path. */
+function referenceDiffFixture(next: string, previous: string, includeTesting = false) {
+  const definition = {
+    id: "startup-roadmap", displayName: "Startup roadmap", description: "", command: "roadmap-setup",
+    idPrefix: "rev-", governance: "custom",
+    settings: { id_prefix: "rev-", validation: { webhook_secret: next },
+      ...(includeTesting ? { testing: { record_results_to_items: false } } : {}) },
+    templates: [], itemTypes: [], secretSettingPaths: ["validation.webhook_secret"],
+    parameters: [{ name: "token", type: "secret", required: true, hasDefault: false, unanswered: false }],
+  } as unknown as PresetDefinition;
+  const manifest: PresetParameterManifest = [{ name: "token", type: "secret", required: true }];
+  return computeParameterizedDiff(definition, manifest, { token: "@REVIEW_TOKEN" }, {
+    settings: { validation: { webhook_secret: previous } }, templateNames: [],
+  });
+}
+
+/** Invoke the installed roadmap apply command with managed-seed options. */
+function applyEnrolledRoadmap(harness: ExtensionTestHarness, pmRoot: string, options: Record<string, unknown>) {
+  return harness.runCommand({ pmRoot, options, args: ["startup-roadmap"], command: "presets apply" });
+}
+
+test("dry-run apply emits the unresolved external secret reference", async (t) => {
+  const { logs, pmDir } = await applyReference(t, { dryRun: true });
   const patch = logs.find((line) => line.startsWith("{\n"));
   assert.equal(JSON.parse(patch!).secret_references.token, "@REVIEW_TOKEN");
   assert.ok(logs.some((line) => line.includes("@REVIEW_TOKEN")), "the patch dump must retain the unresolved reference");
@@ -127,10 +148,7 @@ test("dry-run apply emits the unresolved external secret reference", async (t) =
 });
 
 test("non-dry-run apply writes only the secret reference, never its credential", async (t) => {
-  const { pmDir } = await workspace(t);
-  const client = new Client({ pmRoot: pmDir, noExtensions: true });
-  const logs = await captureOutput(() =>
-    applyPreset(context(pmDir, client, { param: ["token=@REVIEW_TOKEN"] }), SECRET_PRESET));
+  const { logs, pmDir } = await applyReference(t);
   assert.ok(logs.some((line) => line.includes("token=@REVIEW_TOKEN")));
   const settings = await readSettings(pmDir);
   assert.equal(settings.id_prefix, "review-");
@@ -138,25 +156,7 @@ test("non-dry-run apply writes only the secret reference, never its credential",
 });
 
 test("diff results redact secret values on both sides of every settings entry", async () => {
-  const definition = {
-    id: "startup-roadmap" as const,
-    displayName: "Startup roadmap",
-    description: "",
-    command: "roadmap-setup",
-    idPrefix: "rev-",
-    governance: "custom" as const,
-    settings: { id_prefix: "rev-", validation: { webhook_secret: "hunter2-secret" }, testing: { record_results_to_items: false } },
-    templates: [],
-    itemTypes: [],
-    secretSettingPaths: ["validation.webhook_secret"],
-    parameters: [{ name: "token", type: "secret", required: true, hasDefault: false, unanswered: false }],
-  } as unknown as PresetDefinition;
-  const manifest: PresetParameterManifest = [{ name: "token", type: "secret", required: true }];
-  const snapshot = {
-    settings: { validation: { webhook_secret: "hunter2-secret" } } as Record<string, unknown>,
-    templateNames: [],
-  };
-  const result = await computeParameterizedDiff(definition, manifest, { token: "@REVIEW_TOKEN" }, snapshot);
+  const result = await referenceDiffFixture("hunter2-secret", "hunter2-secret", true);
   const serialized = JSON.stringify(result);
   assert.ok(!serialized.includes("hunter2-secret"), `the secret leaked into diff output: ${serialized}`);
   assert.ok(serialized.includes("<redacted>"), "diff entries must carry the redaction marker");
@@ -230,9 +230,7 @@ test("apply honors --param when a bundled parameter has no default, and refuses 
   const savedManifest = replaceManifest("startup-roadmap",
     PRESET_PARAMETERS["startup-roadmap"].map((parameter) => ({ ...parameter, default: undefined })));
   try {
-    const logs: string[] = [];
-    t.mock.method(console, "log", (...args: unknown[]) => logs.push(args.map(String).join(" ")));
-    t.mock.method(console, "warn", () => {});
+    const logs = captureCommandLogs(t);
 
     // show keeps working (declaration surface) and lists the unanswered choice.
     const shown = await h.runCommand({ command: "presets show", args: ["startup-roadmap"] });
@@ -275,17 +273,10 @@ test("seed bindings validate before the setup handler writes anything", async (t
   const originalSeeds = PRESET_SEEDS["startup-roadmap"];
   try {
     // Malformed seed binding: refuse before writes, not after a partial apply.
-    PRESET_SEEDS["startup-roadmap"] = [
-      { type: "Feature", title: "Broken ${param:projectKey seed", priority: "2", tags: "roadmap", body: "x" },
-    ];
+    setRoadmapSeedTitle("Broken ${param:projectKey seed");
     const before = readFileSync(join(pmDir, "settings.json"), "utf8");
     await assert.rejects(
-      () => h.runCommand({
-        command: "presets apply",
-        args: ["startup-roadmap"],
-        options: { withSeeds: true },
-        pmRoot: pmDir,
-      }),
+      () => applyEnrolledRoadmap(h, pmDir, { withSeeds: true }),
       (error: unknown) => {
         assert.match(String((error as { message: string }).message), /malformed_binding/);
         return true;
@@ -295,22 +286,15 @@ test("seed bindings validate before the setup handler writes anything", async (t
     assert.equal(existsSync(join(pmDir, "templates")), false, "a bad seed must leave templates unwritten");
 
     // Secret seed binding: same pre-write refusal.
-    PRESET_SEEDS["startup-roadmap"] = [
-      { type: "Feature", title: "Token ${param:ghost}", priority: "2", tags: "roadmap", body: "x" },
-    ];
+    setRoadmapSeedTitle("Token ${param:ghost}");
     await assert.rejects(
-      () => h.runCommand({
-        command: "presets apply",
-        args: ["startup-roadmap"],
-        options: { withSeeds: true, param: ["projectKey=acme"] },
-        pmRoot: pmDir,
-      }),
+      () => applyEnrolledRoadmap(h, pmDir, { withSeeds: true, param: ["projectKey=acme"] }),
       /unknown_binding/,
     );
     assert.equal(readFileSync(join(pmDir, "settings.json"), "utf8"), before);
     assert.equal(existsSync(join(pmDir, "templates")), false);
   } finally {
-    PRESET_SEEDS["startup-roadmap"] = originalSeeds;
+    setRoadmapSeeds(originalSeeds);
   }
 });
 
@@ -323,32 +307,47 @@ test("a valid secret seed binding refuses before writes when secrets are bound",
     { name: "deployToken", type: "secret", required: false },
   ]);
   try {
-    PRESET_SEEDS["startup-roadmap"] = [
-      { type: "Feature", title: "Deploy ${param:deployToken}", priority: "2", tags: "roadmap", body: "x" },
-    ];
+    setRoadmapSeedTitle("Deploy ${param:deployToken}");
     const before = readFileSync(join(pmDir, "settings.json"), "utf8");
     await assert.rejects(
-      () => h.runCommand({
-        command: "presets apply",
-        args: ["startup-roadmap"],
-        options: { withSeeds: true, param: ["projectKey=acme", "deployToken=@REVIEW_TOKEN"] },
-        pmRoot: pmDir,
-      }),
+      () => applyEnrolledRoadmap(h, pmDir, { withSeeds: true, param: ["projectKey=acme", "deployToken=@REVIEW_TOKEN"] }),
       /secret_in_public_prose/,
     );
     assert.equal(readFileSync(join(pmDir, "settings.json"), "utf8"), before);
     assert.equal(existsSync(join(pmDir, "templates")), false);
   } finally {
-    PRESET_SEEDS["startup-roadmap"] = originalSeeds;
+    setRoadmapSeeds(originalSeeds);
     restoreManifest("startup-roadmap", savedManifest);
   }
 });
 
-test("resolved values are retained: an injected resolution beats a changed params file", async (t) => {
+/** Write an isolated parameter file while keeping the consumer client native. */
+async function parameterFileFixture(t: TestContext, bytes: string) {
   const { pmDir, root } = await workspace(t);
   const client = new Client({ pmRoot: pmDir, noExtensions: true });
   const paramsFile = join(root, "params.json");
-  writeFileSync(paramsFile, '{"projectKey":"stale-file-value"}', "utf8");
+  writeFileSync(paramsFile, bytes, "utf8");
+  return { pmDir, root, client, paramsFile };
+}
+
+/** Start the same forced apply before observing ownership at its lock. */
+function startLockedRoadmapApply(pmDir: string, client: Client, projectKey: string) {
+  return applyPreset(context(pmDir, client, { param: [`projectKey=${projectKey}`], force: true }), {
+    label: "Startup roadmap", settings: ROADMAP_SETTINGS, templates: ROADMAP_TEMPLATES,
+    parameters: ROADMAP_PARAMETERS, nextSteps: [],
+  });
+}
+
+/** Wait up to the test's existing polling budget for the incumbent lock. */
+async function pollLockFile(lockPath: string): Promise<void> {
+  for (let attempt = 0; attempt < 400; attempt += 1) {
+    try { readFileSync(lockPath, "utf8"); return; }
+    catch { await new Promise((resolve) => { setTimeout(resolve, 10); }); }
+  }
+}
+
+test("resolved values are retained: an injected resolution beats a changed params file", async (t) => {
+  const { pmDir, client, paramsFile } = await parameterFileFixture(t, '{"projectKey":"stale-file-value"}');
 
   const options = { param: ["projectKey=acme"], paramsFile, force: true };
   const supplied = {
@@ -378,9 +377,7 @@ test("the unified apply threads one resolution into seeds even when the params f
   const { pmDir, root } = await workspace(t);
   const paramsFile = join(root, "params.json");
   writeFileSync(paramsFile, '{"projectKey":"acme"}', "utf8");
-  const logs: string[] = [];
-  t.mock.method(console, "log", (...args: unknown[]) => logs.push(args.map(String).join(" ")));
-  t.mock.method(console, "warn", () => {});
+  const logs = captureCommandLogs(t);
 
   await h.runCommand({
     command: "presets apply",
@@ -397,10 +394,7 @@ test("the unified apply threads one resolution into seeds even when the params f
 });
 
 test("resolvePresetApplication refuses before any write and never re-reads input for seeds", async (t) => {
-  const { pmDir, root } = await workspace(t);
-  const client = new Client({ pmRoot: pmDir, noExtensions: true });
-  const paramsFile = join(root, "params.json");
-  writeFileSync(paramsFile, '{"projectKey":"acme","ghost":"1"}', "utf8");
+  const { pmDir, client, paramsFile } = await parameterFileFixture(t, '{"projectKey":"acme","ghost":"1"}');
   // Unknown parameter: the boundary refuses before the definition is even used.
   assert.throws(
     () => resolvePresetApplication(context(pmDir, client, { paramsFile, withSeeds: true })),
@@ -424,13 +418,11 @@ test("a stale apply lock is stolen; a held lock serializes settings and template
   const lockPath = join(locksDir, "pm-presets-apply.lock");
 
   // Stale lock: apply proceeds by stealing it.
-  const { mkdirSync } = await import("node:fs");
   mkdirSync(locksDir, { recursive: true });
   writeFileSync(lockPath, "dead-owner-token", "utf8");
   const stale = new Date(Date.now() - 10 * 60 * 1000);
   utimesSync(lockPath, stale, stale);
-  t.mock.method(console, "log", () => {});
-  t.mock.method(console, "warn", () => {});
+  silenceCommandLogs(t);
   await applyPreset(context(pmDir, client, { param: ["projectKey=acme"], force: true }), {
     label: "Startup roadmap",
     settings: ROADMAP_SETTINGS,
@@ -445,14 +437,8 @@ test("a stale apply lock is stolen; a held lock serializes settings and template
   writeFileSync(lockPath, "foreign-owner-token", "utf8");
   const settingsPath = join(pmDir, "settings.json");
   const beforeHeld = readFileSync(settingsPath, "utf8");
-  const pending = applyPreset(context(pmDir, client, { param: ["projectKey=second"], force: true }), {
-    label: "Startup roadmap",
-    settings: ROADMAP_SETTINGS,
-    templates: ROADMAP_TEMPLATES,
-    parameters: ROADMAP_PARAMETERS,
-    nextSteps: [],
-  });
-  await new Promise((resolve) => setTimeout(resolve, 250));
+  const pending = startLockedRoadmapApply(pmDir, client, "second");
+  await new Promise((resolve) => { setTimeout(resolve, 250); });
   assert.equal(readFileSync(settingsPath, "utf8"), beforeHeld, "the apply must wait while the lock is held");
   rmSync(lockPath, { force: true });
   await pending;
@@ -464,21 +450,8 @@ test("a stale apply lock is stolen; a held lock serializes settings and template
 
   // Vanished lock at release time: the owner completes and the best-effort
   // release tolerates the missing file.
-  const third = applyPreset(context(pmDir, client, { param: ["projectKey=third"], force: true }), {
-    label: "Startup roadmap",
-    settings: ROADMAP_SETTINGS,
-    templates: ROADMAP_TEMPLATES,
-    parameters: ROADMAP_PARAMETERS,
-    nextSteps: [],
-  });
-  for (let attempt = 0; attempt < 400; attempt += 1) {
-    try {
-      readFileSync(lockPath, "utf8");
-      break;
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-  }
+  const third = startLockedRoadmapApply(pmDir, client, "third");
+  await pollLockFile(lockPath);
   rmSync(lockPath, { force: true });
   await third;
   assert.equal((await readSettings(pmDir)).id_prefix, "third-");
@@ -486,21 +459,8 @@ test("a stale apply lock is stolen; a held lock serializes settings and template
 
   // Foreign lock at release time: an owner whose lock file was replaced
   // mid-run still completes, and must not delete the replacement owner's lock.
-  const fourth = applyPreset(context(pmDir, client, { param: ["projectKey=fourth"], force: true }), {
-    label: "Startup roadmap",
-    settings: ROADMAP_SETTINGS,
-    templates: ROADMAP_TEMPLATES,
-    parameters: ROADMAP_PARAMETERS,
-    nextSteps: [],
-  });
-  for (let attempt = 0; attempt < 400; attempt += 1) {
-    try {
-      readFileSync(lockPath, "utf8");
-      break;
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-  }
+  const fourth = startLockedRoadmapApply(pmDir, client, "fourth");
+  await pollLockFile(lockPath);
   writeFileSync(lockPath, "reaper-owner-token", "utf8");
   await fourth;
   assert.equal((await readSettings(pmDir)).id_prefix, "fourth-");
@@ -512,9 +472,7 @@ test("a stale apply lock is stolen; a held lock serializes settings and template
 test("concurrent parameterized applies stay fully consistent under the lock", async (t) => {
   const { pmDir } = await workspace(t);
   const client = new Client({ pmRoot: pmDir, noExtensions: true });
-  const logs: string[] = [];
-  t.mock.method(console, "log", (...args: unknown[]) => logs.push(args.map(String).join(" ")));
-  t.mock.method(console, "warn", () => {});
+  const logs = captureCommandLogs(t);
   const left = "left-team";
   const right = "right-team";
   const outcomes = await Promise.allSettled([
@@ -539,32 +497,7 @@ test("concurrent parameterized applies stay fully consistent under the lock", as
   }
 });
 test("diff redacts the STORED credential at secret-bound paths during rotation", async () => {
-  const definition = {
-    id: "startup-roadmap" as const,
-    displayName: "Startup roadmap",
-    description: "",
-    command: "roadmap-setup",
-    idPrefix: "rev-",
-    governance: "custom" as const,
-    settings: { id_prefix: "rev-", validation: { webhook_secret: "new-secret" } },
-    templates: [],
-    itemTypes: [],
-    secretSettingPaths: ["validation.webhook_secret"],
-    parameters: [{ name: "token", type: "secret", required: true, hasDefault: false, unanswered: false }],
-  } as unknown as PresetDefinition;
-  const manifest: PresetParameterManifest = [{ name: "token", type: "secret", required: true }];
-  // The workspace still holds the credential from the PREVIOUS apply; the
-  // caller supplies the new one. Value matching alone would miss the old one.
-  const snapshot = {
-    settings: { validation: { webhook_secret: "old-private-secret" } } as Record<string, unknown>,
-    templateNames: [],
-  };
-  const result = await computeParameterizedDiff(
-    definition,
-    manifest,
-    { token: "@REVIEW_TOKEN" },
-    snapshot,
-  );
+  const result = await referenceDiffFixture("new-secret", "old-private-secret");
   const serialized = JSON.stringify(result);
   assert.ok(!serialized.includes("old-private-secret"), `the stored credential leaked: ${serialized}`);
   assert.ok(!serialized.includes("new-secret"), "the supplied credential leaked");
@@ -606,7 +539,6 @@ test("redactSecretValuesDeep redacts structured values before serialization", as
 });
 
 test("stack seed previews resolve declared defaults, never raw binding syntax", async (t) => {
-  const { planPresetStack } = await import("../src/stack.ts");
   const { pmDir } = await workspace(t);
   const client = new Client({ pmRoot: pmDir, noExtensions: true });
   const sdk = createExtensionCommandSdk(pmDir, client, "review-test");
@@ -624,7 +556,6 @@ function adversarialSecrets(): string[] {
 }
 
 test("property: default and supplied values share canonical resolution in every preset part", async () => {
-  const { collectParameterValues, resolveParameterValues, resolveParameterizedPreset, buildParameterViews, assertResolvedParameterValues } = await import("../src/params.ts");
   const spaces = [" ", "\u00a0", "\u2003", "\u202f", "\ufeff"];
   for (let index = 0; index < testDepth(120); index++) {
     const value = `key${String.fromCharCode(97 + index % 26)}`;
@@ -647,7 +578,6 @@ test("property: default and supplied values share canonical resolution in every 
 });
 
 test("property: secret provenance protects rotated locations across scalar, array and object shapes", async () => {
-  const { computePresetDiff } = await import("../src/diff.ts");
   const descriptor = { id: "startup-roadmap" as const, displayName: "Test", description: "", command: "roadmap-setup", idPrefix: "unit-", governance: "custom" as const, templates: [] };
   const manifest: PresetParameterManifest = [{ name: "token", type: "secret", required: false }];
   for (const [index, secret] of adversarialSecrets().entries()) {
@@ -690,16 +620,13 @@ test("property: every valid escaped secret is removed from structured values bef
 });
 
 test("property: every seed SDK and command consumer resolves normalized manifest defaults", async (t) => {
-  const { resolvedSeedsForPreset, planSeeds, seedPresetItems, runPresetSeeds } = await import("../src/seeds.ts");
-  const { bundledPresetComposition } = await import("../src/plan.ts");
-  const { planPresetStack } = await import("../src/stack.ts");
   const { pmDir } = await workspace(t);
   const client = new Client({ pmRoot: pmDir, noExtensions: true });
   const sdk = createExtensionCommandSdk(pmDir, client);
   const savedManifest = [...ROADMAP_PARAMETERS];
   const savedSeed = structuredClone(PRESET_SEEDS["startup-roadmap"]);
   const h = await activatePresets();
-  t.after(() => { restoreManifest("startup-roadmap", savedManifest); PRESET_SEEDS["startup-roadmap"] = savedSeed; });
+  t.after(() => { restoreManifest("startup-roadmap", savedManifest); setRoadmapSeeds(savedSeed); });
   for (const key of ["alpha", "beta", "gamma", "delta", "epsilon"]) {
     replaceManifest("startup-roadmap", [{ ...savedManifest[0], default: ` \u2003${key}\u00a0 ` },
       { name: "seedType", type: "enum", required: true, values: ["Feature"], default: " Feature " }]);
@@ -728,7 +655,6 @@ test("property: every seed SDK and command consumer resolves normalized manifest
 });
 
 test("seed consumers refuse undeclared bindings even with an empty manifest", async () => {
-  const { resolvedSeedsForPreset, planSeeds } = await import("../src/seeds.ts");
   const seeds = PRESET_SEEDS["bug-triage"];
   try {
     PRESET_SEEDS["bug-triage"] = [{ type: "Issue", title: "${param:missing}" }];

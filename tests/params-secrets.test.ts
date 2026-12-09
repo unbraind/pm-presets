@@ -1,12 +1,17 @@
+import { roadmapReadCommands } from "./support/harness.ts";
+import { tempRoot, tempSdkWorkspace, tempWorkspace } from "./support/workspace.ts";
+import { resolveSimulationSdk } from "../src/sdk-loader.ts";
+import { pathToFileURL } from "node:url";
+import { createRequire } from "node:module";
+import { parameterSafeApi } from "../src/command-errors.ts";
+import { readFileSync, realpathSync, writeFileSync, symlinkSync, existsSync } from "node:fs";
 /** External references protect every tracker byte, including append-only audit history. */
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import test from "node:test";
-import { PmClient, createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
+import test, { type TestContext } from "node:test";
+import { createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
 import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
-import type { CommandHandlerContext } from "@unbrained/pm-cli/sdk/authoring";
+import type { CommandHandlerContext, ExtensionApi as Api } from "@unbrained/pm-cli/sdk/authoring";
 import { buildExportedPreset } from "../src/export.ts";
 import mod, { resolveSecretReference } from "../src/index.ts";
 import { ParameterRefusal, collectParameterValues, resolveParameterValues, assertResolvedParameterValues, resolveParameterizedPreset, resolveSettingsWithParameters, resolveTemplatesWithParameters, resolveSeedsWithParameters, type PresetParameter, type PresetParameterManifest } from "../src/params.ts";
@@ -16,6 +21,9 @@ import { SETTINGS } from "../src/presets/startup-roadmap/index.ts";
 import { PRESET_SEEDS } from "../src/seeds.ts";
 import { requirePresetDefinition, projectPresetDefinition, presetTemplateEntries } from "../src/catalog.ts";
 import { assertNoCredentials, secretCorpus, trackerBytes } from "./fixtures/params-secret-oracle.ts";
+
+/** Host error fields inspected by the recovery diagnostics assertions. */
+type HostRefusal = Error & { code: string; exitCode: number; remedy: string; context: { recovery: { normalized_args: string[]; recovery_mode: string } } };
 
 const manifest: PresetParameterManifest = [{ name: "token", type: "secret", required: true }];
 const roadmapManifest = PRESET_PARAMETERS["startup-roadmap"] as PresetParameter[];
@@ -34,10 +42,7 @@ async function capture(run: () => unknown | Promise<unknown>): Promise<string> {
 }
 
 test("property: literal secrets refuse across resolution APIs and input spellings without a write", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "preset-reference-refusal-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm");
-  const client = new PmClient({ cwd: root, pmRoot, noExtensions: true }); await client.init();
+  const { root, pmRoot, client } = await tempWorkspace(t, "preset-reference-refusal-");
   const before = trackerBytes(pmRoot);
   for (const secret of secretCorpus()) {
     const values = { token: secret };
@@ -48,12 +53,12 @@ test("property: literal secrets refuse across resolution APIs and input spelling
       () => resolveTemplatesWithParameters(manifest, values, {}),
       () => resolveSeedsWithParameters(manifest, values, []),
       () => projectPresetDefinition(descriptor, { parameters: manifest, settings: patch, templates: {} }, values)]) {
-      assert.throws(run, (error: any) => { assert.equal(error.code, "invalid_secret_reference"); assert.equal(error.exitCode, 2); assert.match(error.remedy, /@ENV_NAME/); assertNoCredentials(String(error), [secret]); return true; });
+      assert.throws(run, (caught: unknown) => { const error = caught as { code: string; exitCode: number; remedy: string }; assert.equal(error.code, "invalid_secret_reference"); assert.equal(error.exitCode, 2); assert.match(error.remedy, /@ENV_NAME/); assertNoCredentials(String(error), [secret]); return true; });
     }
     const file = join(root, "params.json"); writeFileSync(file, JSON.stringify(values));
     for (const options of [{ param: `token=${secret}` }, { paramsFile: file }, { "params-file": file }]) {
       const context = { command: "test", args: [], global: {}, options, pm_root: pmRoot, sdk: createExtensionCommandSdk(pmRoot, client) } as CommandHandlerContext;
-      await assert.rejects(() => applyPreset(context, { label: "Reference", settings: patch, templates: {}, parameters: manifest, nextSteps: [] }), (error: any) => {
+      await assert.rejects(() => applyPreset(context, { label: "Reference", settings: patch, templates: {}, parameters: manifest, nextSteps: [] }), (caught: unknown) => { const error = caught as { code: string; exitCode: number; remedy: string };
         assert.equal(error.code, "invalid_secret_reference"); assertNoCredentials(String(error), [secret]); return true;
       });
       assert.equal(trackerBytes(pmRoot), before);
@@ -62,8 +67,7 @@ test("property: literal secrets refuse across resolution APIs and input spelling
 });
 
 test("property: manifest destination validation rejects secret bindings in every public field before writes", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "preset-reference-destinations-")); t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm"); const client = new PmClient({ cwd: root, pmRoot, noExtensions: true }); await client.init();
+  const { pmRoot, client } = await tempWorkspace(t, "preset-reference-destinations-");
   const before = trackerBytes(pmRoot);
   const values = { token: "@DEPLOY_TOKEN" };
   const publicSettings = ["id_prefix", "title", "tags", "filename", "seed_id", "validation", "governance", "testing", "nested", "public_configuration_with_a_long_name"];
@@ -87,8 +91,7 @@ test("property: manifest destination validation rejects secret bindings in every
 });
 
 test("property: empty manifests validate settings, templates, field names and final prefix overrides before mutation", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "preset-empty-manifest-")); t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm"); const client = new PmClient({ cwd: root, pmRoot, noExtensions: true }); await client.init();
+  const { pmRoot, client } = await tempWorkspace(t, "preset-empty-manifest-");
   const before = trackerBytes(pmRoot);
   await assert.rejects(() => applyPreset({ command: "test", args: [], global: {}, options: {}, pm_root: pmRoot, sdk: createExtensionCommandSdk(pmRoot, client) }, {
     label: "Provider refusal", settings: { id_prefix: "safe-", governance: { get preset(): "minimal" { throw new Error("synthetic resolver failure"); } } },
@@ -113,11 +116,11 @@ test("property: empty manifests validate settings, templates, field names and fi
         { settings: { id_prefix: "safe-", [binding]: "safe" }, templates: {} } ];
       for (const part of parts) {
         await assert.rejects(() => applyPreset({ command: "test", args: [], global: {}, options: {}, pm_root: pmRoot, sdk: createExtensionCommandSdk(pmRoot, client) } as CommandHandlerContext,
-          { label: "Empty", ...part, parameters, nextSteps: [] }), (error: any) => { assert.equal(error.exitCode, 2); assert.match(error.code, /unknown_binding|malformed_binding|invalid_binding_location/); return true; });
+          { label: "Empty", ...part, parameters, nextSteps: [] }), (caught: unknown) => { const error = caught as { code: string; exitCode: number; remedy: string }; assert.equal(error.exitCode, 2); assert.match(error.code, /unknown_binding|malformed_binding|invalid_binding_location/); return true; });
         assert.equal(trackerBytes(pmRoot), before);
       }
       await assert.rejects(() => applyPreset({ command: "test", args: [], global: {}, options: { prefix: binding }, pm_root: pmRoot, sdk: createExtensionCommandSdk(pmRoot, client) } as CommandHandlerContext,
-        { label: "Override", settings: { id_prefix: "safe-" }, templates: {}, parameters, nextSteps: [] }), (error: any) => error.exitCode === 2);
+        { label: "Override", settings: { id_prefix: "safe-" }, templates: {}, parameters, nextSteps: [] }), (caught: unknown) => { const error = caught as { code: string; exitCode: number; remedy: string }; return error.exitCode === 2; });
     }
   }
   const saved = SETTINGS.id_prefix; const savedManifest = roadmapManifest.splice(0);
@@ -129,9 +132,7 @@ test("property: empty manifests validate settings, templates, field names and fi
 });
 
 test("property: every SDK command and audited rotation keeps random credentials external, history included", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "preset-reference-history-")); t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm"); const client = new PmClient({ cwd: root, pmRoot, noExtensions: true }); await client.init();
-  const sdk = createExtensionCommandSdk(pmRoot, client);
+  const { root, pmRoot, client, sdk } = await tempSdkWorkspace(t, "preset-reference-history-");
   const harness = await createExtensionTestHarness(mod, { name: "pm-presets", capabilities: ["commands", "schema"] }); assert.deepEqual(harness.activation.failed, []);
   const savedManifest = [...PRESET_PARAMETERS["startup-roadmap"]];
   const savedRefs = (SETTINGS as PresetSettingsPatch).secret_references;
@@ -161,8 +162,7 @@ test("property: every SDK command and audited rotation keeps random credentials 
             ["presets apply", ["startup-roadmap"], { param: "token=@PRESET_ROUND4_TOKEN", dryRun: true }],
             ["presets diff", ["startup-roadmap"], { param: "token=@PRESET_ROUND4_TOKEN" }],
             ["presets", [], { diff: "startup-roadmap", param: "token=@PRESET_ROUND4_TOKEN" }],
-            ["presets show", ["startup-roadmap"], {}], ["presets list", [], {}], ["presets", [], { list: true }],
-            ["presets validate", [], {}], ["presets plan", ["startup-roadmap"], {}], ["presets stack", [], { input: stackFile }],
+            ...roadmapReadCommands, ["presets plan", ["startup-roadmap"], {}], ["presets stack", [], { input: stackFile }],
             ["presets export", ["reference-copy"], {}], ["presets", [], { custom: "reference-copy" }],
             ["templates list", [], {}], ["templates show", ["initiative"], {}],
           ] as const) {
@@ -227,8 +227,7 @@ test("external-reference validation fails closed without exposing environment di
 });
 
 test("pre-existing literal reference storage refuses without adding it to audited history", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "preset-legacy-reference-")); t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm"); const client = new PmClient({ cwd: root, pmRoot, noExtensions: true }); await client.init();
+  const { pmRoot, client } = await tempWorkspace(t, "preset-legacy-reference-");
   const settingsFile = join(pmRoot, "settings.json");
   const settings = JSON.parse(readFileSync(settingsFile, "utf8"));
   settings.secret_references = { deploy: "legacy-synthetic-credential" };
@@ -256,7 +255,6 @@ test("pre-existing literal reference storage refuses without adding it to audite
   await assert.rejects(() => capture(() => applyPreset({ command: "test", args: [], global: {}, options: { param: "token=@SAFE_TOKEN" }, pm_root: pmRoot, sdk }, input)), { code: "invalid_secret_reference", exitCode: 2 });
   // The injected writer's settings remain untouched; this apply appended no
   // credential to history and wrote no templates.
-  const { existsSync } = await import("node:fs");
   assert.ok(!existsSync(join(pmRoot, "templates")));
   if (existsSync(join(pmRoot, "history", "_workspace.jsonl"))) {
     assertNoCredentials(readFileSync(join(pmRoot, "history", "_workspace.jsonl"), "utf8"), ["legacy-synthetic-credential"]);
@@ -273,8 +271,6 @@ test("untrusted object shapes cannot clone unresolved settings or template bindi
 });
 
 test("command refusal recovery uses the actual host error contract without retaining parameter inputs", async () => {
-  const { parameterSafeApi } = await import("../src/command-errors.ts");
-  type Api = import("@unbrained/pm-cli/sdk/authoring").ExtensionApi;
   type Definition = Parameters<Api["registerCommand"]>[0];
   const flags = [{ long: "--param" }];
   let registered: Definition;
@@ -288,7 +284,7 @@ test("command refusal recovery uses the actual host error contract without retai
   api.registerCommand({ name: "unrelated", run: () => { throw nativeRefusal; } });
   assert.throws(() => registered!.run!(context), (actual: unknown) => actual === nativeRefusal);
   api.registerCommand({ name: "read-manifest", run: () => { throw new ParameterRefusal("unknown_binding", "Fix the manifest binding."); } });
-  assert.throws(() => registered!.run!(context), (actual: any) => actual.name === "PmCliError" && actual.code === "unknown_binding" && actual.context.recovery.normalized_args[0] === "presets");
+  assert.throws(() => registered!.run!(context), (caught: unknown) => { const actual = caught as HostRefusal; return actual.name === "PmCliError" && actual.code === "unknown_binding" && actual.context.recovery.normalized_args[0] === "presets"; });
 
   api.registerCommand({ flags, name: "safe", run: () => ({ retained: true }) });
   assert.deepEqual(registered!.run!(context), { retained: true });
@@ -311,7 +307,8 @@ test("command refusal recovery uses the actual host error contract without retai
     Object.assign(new Error("safe refusal"), { exitCode: 2, code: "test_code", remedy: "Use external references." })]) {
     api.registerCommand({ flags, name: "refuse", run: () => { throw error; } });
     /** Check the same stable diagnostic for sync throws, promises and foreign thenables. */
-    const inspect = (actual: any) => {
+    const inspect = (caught: unknown) => {
+      const actual = caught as HostRefusal;
       assert.equal(actual.name, "PmCliError"); assert.equal(actual.exitCode, 2);
       assert.equal(actual.remedy, "remedy" in error && typeof error.remedy === "string" ? error.remedy : "Check the command help and retry.");
       assert.equal(actual.code, "code" in error && typeof error.code === "string" ? error.code : "preset_refused");
@@ -342,20 +339,24 @@ test("catalog manifest validation refuses secret seed destinations without selec
 });
 
 
+/** Wrap module resolution without changing lookup for unrelated modules. */
+function probeHostResolution(t: TestContext, inspect: (args: unknown[]) => void) {
+  const backend = createRequire(import.meta.url)("node:module") as { _resolveFilename(...args: unknown[]): string };
+  const native = backend._resolveFilename;
+  return t.mock.method(backend, "_resolveFilename", (...args: unknown[]) => {
+    inspect(args);
+    return native.apply(backend, args);
+  });
+}
+
 test("SDK lookup follows the canonical CLI behind npm-style symlinks", async (t) => {
-  const { createRequire } = await import("node:module");
-  const { pathToFileURL } = await import("node:url");
-  const { resolveSimulationSdk } = await import("../src/sdk-loader.ts");
-  const root = mkdtempSync(join(tmpdir(), "preset-sdk-shim-")); t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "preset-sdk-shim-");
   const cli = resolve("node_modules/@unbrained/pm-cli/dist/cli.js"), bin = join(root, "bin"), shim = join(bin, "cli.js");
   symlinkSync(dirname(cli), bin, "junction");
   const require = createRequire(import.meta.url);
   const expected = require.resolve("@unbrained/pm-cli/sdk");
-  const backend = require("node:module") as { _resolveFilename(...args: unknown[]): string };
-  const native = backend._resolveFilename;
-  const mock = t.mock.method(backend, "_resolveFilename", (...args: unknown[]) => {
+  const mock = probeHostResolution(t, (args) => {
     if (args[0] === "@unbrained/pm-cli/sdk" && (args[1] as { filename: string }).filename !== realpathSync(cli)) throw new Error("Peer lookup requires the canonical host.");
-    return native.apply(backend, args);
   });
   try {
     assert.equal(resolveSimulationSdk([shim]), expected);
@@ -364,18 +365,12 @@ test("SDK lookup follows the canonical CLI behind npm-style symlinks", async (t)
 });
 
 test("SDK lookup failures return typed refusals without argv or dependency diagnostics", async (t) => {
-  const { createRequire } = await import("node:module");
-  const { parameterSafeApi } = await import("../src/command-errors.ts");
-  type Api = import("@unbrained/pm-cli/sdk/authoring").ExtensionApi;
   type Definition = Parameters<Api["registerCommand"]>[0];
   const canary = "synthetic-sdk-transport-credential";
   let definition: Definition;
   const api = parameterSafeApi({ registerCommand: (value: Definition) => { definition = value; } } as unknown as Api);
-  const backend = createRequire(import.meta.url)("node:module") as { _resolveFilename(...args: unknown[]): string };
-  const native = backend._resolveFilename;
-  const mock = t.mock.method(backend, "_resolveFilename", (...args: unknown[]) => {
+  const mock = probeHostResolution(t, (args) => {
     if (args[0] === "@unbrained/pm-cli/sdk") throw new Error(canary);
-    return native.apply(backend, args);
   });
   try {
     const error = new ParameterRefusal("invalid_secret_reference", "Use @ENV_NAME.");
@@ -394,8 +389,7 @@ test("SDK lookup failures return typed refusals without argv or dependency diagn
 
 
 test("unified list/custom reject unused parameter inputs before output or export writes", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "preset-unused-input-")); t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm"); const client = new PmClient({ cwd: root, pmRoot, noExtensions: true }); await client.init();
+  const { pmRoot, client } = await tempWorkspace(t, "preset-unused-input-");
   const harness = await createExtensionTestHarness(mod, { name: "pm-presets", capabilities: ["commands", "schema"] });
   const before = trackerBytes(pmRoot), output = join(pmRoot, "refused-copy.json");
   for (const dispatch of [{ list: true }, { custom: "refused-copy", output }]) {

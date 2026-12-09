@@ -1,8 +1,8 @@
+import { storedTemplate } from "../template-document.ts";
 import type { CommandHandlerContext, SchemaItemTypeDefinition } from "@unbrained/pm-cli/sdk";
 
 import {
   applyPreset,
-  storedTemplate,
   type PresetSettingsPatch,
   type PresetTemplateMap,
 } from "../shared.ts";

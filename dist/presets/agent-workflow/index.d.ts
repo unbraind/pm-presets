@@ -35,9 +35,9 @@ export declare const ITEM_TYPES: SchemaItemTypeDefinition[];
  * around the `AgentRun` item type.
  */
 export declare const TEMPLATES: {
-    "agent-task.json": import("../shared.ts").StoredCreateTemplateDocument;
-    "prompt-experiment.json": import("../shared.ts").StoredCreateTemplateDocument;
-    "eval-run.json": import("../shared.ts").StoredCreateTemplateDocument;
+    "agent-task.json": import("../template-document.ts").StoredCreateTemplateDocument;
+    "prompt-experiment.json": import("../template-document.ts").StoredCreateTemplateDocument;
+    "eval-run.json": import("../template-document.ts").StoredCreateTemplateDocument;
 };
 /**
  * Command handler for the agent-workflow setup command: delegates the settings,

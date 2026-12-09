@@ -105,7 +105,7 @@ export async function acquireApplyAdmission(pmDir) {
             }
             if (Date.now() >= deadline)
                 throw new ApplyAdmissionRefusal();
-            await new Promise((resolve) => setTimeout(resolve, 25 + Math.floor(Math.random() * 75)));
+            await new Promise((resolve) => { setTimeout(resolve, 25 + Math.floor(Math.random() * 75)); });
         }
     }
     catch {

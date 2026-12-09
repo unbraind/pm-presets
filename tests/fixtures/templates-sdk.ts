@@ -1,3 +1,4 @@
+import { sdkScenarioContext } from "../support/process-fixtures.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -7,9 +8,7 @@ import { PRESET_REGISTRY } from "../../src/registry.ts";
 import { PRESET_HANDLERS } from "../../src/setup.ts";
 import { readWorkspaceTemplates } from "../../src/export.ts";
 
-const [scenario, root] = process.argv.slice(2);
-assert.ok(root);
-const pmRoot = join(root, ".agents", "pm");
+const { scenario, root, pmRoot } = sdkScenarioContext(process.argv);
 const client = new PmClient({ cwd: root, pmRoot, noExtensions: true });
 await client.init();
 const ctx: CommandHandlerContext = {

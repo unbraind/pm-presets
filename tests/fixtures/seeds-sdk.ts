@@ -1,3 +1,4 @@
+import { sdkScenarioContext } from "../support/process-fixtures.ts";
 /** Exercise real seed commands with no git or pm executable available. */
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
@@ -8,9 +9,7 @@ import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
 import mod from "../../src/index.ts";
 import { PRESET_REGISTRY } from "../../src/registry.ts";
 
-const [scenario, root] = process.argv.slice(2);
-assert.ok(root);
-const pmRoot = join(root, ".agents", "pm");
+const { scenario, root, pmRoot } = sdkScenarioContext(process.argv);
 const client = new PmClient({ cwd: root, pmRoot, noExtensions: true, author: "sdk-seed-author" });
 await client.init();
 const sdk = createExtensionCommandSdk(pmRoot, client, "sdk-seed-author");

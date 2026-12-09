@@ -13,7 +13,7 @@
 
 import type { PmClient } from "@unbrained/pm-cli/sdk";
 
-import { CommandError } from "./presets/shared.ts";
+import { CommandError } from "./presets/errors.ts";
 import { PRESET_PARAMETERS } from "./registry.ts";
 import { collectParameterValues, resolveSeedsWithParameters, type PresetParameterManifest } from "./params.ts";
 

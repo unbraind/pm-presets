@@ -1,3 +1,4 @@
+import { testDepth, testTime } from "./support/depth.ts";
 /** Regressions for immutable workflow dependencies and read-only CI checkouts. */
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -30,7 +31,6 @@ test("every CI checkout disables persisted credentials before executing package 
 });
 
 test("test depth defaults to full and quick retains a deterministic prefix of at least 25", async () => {
-  const { testDepth } = await import("./support/depth.ts");
   const original = process.env.PM_TEST_DEPTH;
   try {
     for (const depth of [undefined, "full", "unknown", "quick"]) {
@@ -50,10 +50,21 @@ test("test depth defaults to full and quick retains a deterministic prefix of at
 });
 
 test("slow-runner safety budgets remain finite and reject invalid scales", async () => {
-  const { testTime } = await import("./support/depth.ts");
   assert.equal(testTime(60_000, "1"), 60_000);
   assert.equal(testTime(60_000, "3"), 180_000);
   for (const value of ["", "0", "-1", "NaN", "Infinity", "100000000"]) {
     assert.throws(() => testTime(60_000, value), /PM_TEST_TIME_SCALE/);
   }
+});
+
+test("the release gate executes both canonical quality scripts before docstrings", () => {
+  const { scripts } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
+    scripts: Record<string, string>;
+  };
+  assert.equal(scripts.lint, "node scripts/lint.ts");
+  assert.equal(scripts.duplication, "node scripts/duplication-gate.ts");
+  const steps = scripts["release:check"].split(" && ");
+  const lint = steps.indexOf("npm run lint");
+  assert.ok(lint > steps.indexOf("npm run check") && lint >= 0);
+  assert.deepEqual(steps.slice(lint, lint + 3), ["npm run lint", "npm run duplication", "npm run docstring"]);
 });

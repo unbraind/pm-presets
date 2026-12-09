@@ -11,6 +11,10 @@
  *     `--dry-run` arrives in `options` as `dryRun` (not `dry-run`). We read the
  *     camelCase key first and fall back to the kebab-case key for safety.
  */
+import { CommandError, EXIT_CODE } from "./errors.js";
+import { normalizeTemplateName } from "./template-document.js";
+import { PRESET_REGISTRY } from "../registry.js";
+import { resolvedSeedsForPreset } from "../seeds.js";
 import { isArtifactCollision, seedOwnershipProven, initialPresetSettings, admitSettingsOwnership, verifiedArtifactOwnership, requireArtifactOwnership, refuseReservedSeedIdentity } from "../artifact-ownership.js";
 import { acquireApplyAdmission } from "../apply-admission.js";
 import { createRequire } from "node:module";
@@ -23,48 +27,9 @@ import { randomUUID } from "node:crypto";
 import { ParameterRefusal, assertResolvedParameterValues, buildParameterViews, readSuppliedParameterValues, resolveParameterValues, resolveParameterizedPreset, resolveSettingsWithParameters, } from "../params.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
-// pm's extension command runtime only treats a thrown error as a cleanly
-// handled non-zero exit when the error carries a numeric `exitCode` property
-// (see @unbrained/pm-cli runCommandHandler). A plain `Error` makes the runtime
-// fall through to its "unhandled" path, which RE-INVOKES the command handler a
-// second time and exits with a generic code. We mirror the SDK's EXIT_CODE
-// contract here rather than importing it: standalone-installed extensions load
-// only their own `dist/`, so `@unbrained/pm-cli` is not resolvable at runtime.
-/**
- * Numeric exit codes mirroring the pm-cli SDK contract.
- *
- * Duplicated here rather than imported: a standalone-installed extension loads
- * only its own `dist/`, so `@unbrained/pm-cli` is not resolvable at runtime.
- * pm's command runtime only honours a thrown error's numeric `exitCode` (a plain
- * `Error` falls through to the unhandled path, which re-invokes the handler and
- * exits with a generic code), so these values are what make a clean non-zero
- * exit possible.
- */
-export const EXIT_CODE = {
-    GENERIC_FAILURE: 1,
-    USAGE: 2,
-    NOT_FOUND: 3,
-};
-/**
- * Error whose `exitCode` pm's runtime treats as a handled non-zero exit.
- *
- * Extending `Error` with a numeric {@link exitCode} is the only shape the
- * runtime recognises as "cleanly handled"; throwing a plain `Error` instead
- * triggers the unhandled path that re-invokes the handler and exits with a
- * generic code. Defaults to {@link EXIT_CODE.GENERIC_FAILURE}.
- */
-export class CommandError extends Error {
-    /** Numeric exit code forwarded to `process.exitCode` by the pm runtime. */
-    exitCode;
-    constructor(message, exitCode = EXIT_CODE.GENERIC_FAILURE) {
-        super(message);
-        this.name = "CommandError";
-        this.exitCode = exitCode;
-    }
-}
+export { CommandError, EXIT_CODE } from "./errors.js";
+export { normalizeTemplateName, storedTemplate } from "./template-document.js";
 const TEMPLATE_FILE_EXTENSION = ".json";
-const TEMPLATE_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const BUILTIN_TEMPLATE_TIMESTAMP = "1970-01-01T00:00:00.000Z";
 /** Resolve the `.agents/pm` storage directory for the active workspace. */
 export function resolvePmDir(context) {
     const pmRoot = context.pm_root?.trim();
@@ -95,42 +60,6 @@ export function readStringOption(options, ...keys) {
     return undefined;
 }
 /**
- * Trim a template name and reject anything outside the on-disk grammar.
- *
- * Names must match `[A-Za-z0-9][A-Za-z0-9._-]{0,63}` because they become a file
- * name; a violation throws a `USAGE` {@link CommandError} quoting the bad input
- * rather than silently coercing it.
- *
- * @returns The trimmed name when it is valid.
- */
-export function normalizeTemplateName(rawName) {
-    const name = rawName.trim();
-    if (!TEMPLATE_NAME_PATTERN.test(name)) {
-        throw new CommandError(`Invalid template name "${rawName}". Expected 1-64 characters matching [A-Za-z0-9][A-Za-z0-9._-]*.`, EXIT_CODE.USAGE);
-    }
-    return name;
-}
-/**
- * Build a {@link StoredCreateTemplateDocument} for a builtin template.
- *
- * Stamps both timestamps with the epoch sentinel (so builtins sort below
- * user-created templates) and runs the options through
- * {@link sortTemplateOptions} for a stable, diff-friendly key order.
- *
- * @param rawName - Unvalidated name; normalized here.
- * @param options - The template's option map.
- * @returns A builtin document with sentinel timestamps and sorted options.
- */
-export function storedTemplate(rawName, options) {
-    const name = normalizeTemplateName(rawName);
-    return {
-        name,
-        created_at: BUILTIN_TEMPLATE_TIMESTAMP,
-        updated_at: BUILTIN_TEMPLATE_TIMESTAMP,
-        options: sortTemplateOptions(options),
-    };
-}
-/**
  * The settings-patch trees that `--replace` swaps out wholesale instead of
  * deep-merging. These are the governance / validation / testing config trees a
  * preset owns; replacing them gives a clean reset (drops keys the preset no
@@ -153,7 +82,7 @@ export function mergePresetSettings(existing, patch, replace) {
     // preset's exact tree (or remove them if the preset doesn't set them).
     const merged = deepMergeJson(existing, patch);
     for (const tree of REPLACE_SETTINGS_TREES) {
-        if (Object.prototype.hasOwnProperty.call(patch, tree)) {
+        if (Object.hasOwn(patch, tree)) {
             merged[tree] = patch[tree];
         }
         else {
@@ -168,7 +97,7 @@ const APPLY_LOCK_TIMEOUT_MS = 15_000;
 const APPLY_LOCK_STALE_MS = 120_000;
 /** Promise-based sleep so the lock polls without blocking the runtime. */
 function delay(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+    return new Promise((resolve) => { setTimeout(resolve, ms); });
 }
 /**
  * Serialize parameterized applies on one workspace.
@@ -332,10 +261,10 @@ export async function applyPreset(context, input) {
     // The complete seed inventory can only be inferred for a registered catalog
     // member; an absent, unknown or prototype-inherited identity must refuse
     // before any write instead of silently selecting an empty inventory.
-    if (withSeeds && !(await import("../registry.js")).PRESET_REGISTRY.some(({ id }) => id === presetId))
+    if (withSeeds && !PRESET_REGISTRY.some(({ id }) => id === presetId))
         throw new ParameterRefusal("invalid_artifact_record", "Provide a registered preset identity before selecting managed seeds; the complete seed inventory cannot otherwise be inferred.");
     const seeds = presetId && (withSeeds || record)
-        ? (await import("../seeds.js")).resolvedSeedsForPreset(presetId, parameterValues) : undefined;
+        ? resolvedSeedsForPreset(presetId, parameterValues) : undefined;
     const client = context.sdk?.client;
     requireSeedCapabilities(seeds?.length ?? 0, client);
     const seedTypes = seeds?.length ? await readSeedTypes(pmDir, client) : undefined;
@@ -378,7 +307,7 @@ export async function applyPreset(context, input) {
             if (!artifactValuesEqual(record, currentRecord)) {
                 if (record)
                     throw new ParameterRefusal("invalid_artifact_record", `Ownership changed while waiting: settings.json#preset_artifacts.${presetId}. Re-diff before retrying.`);
-                const currentSeeds = (await import("../seeds.js")).resolvedSeedsForPreset(presetId, parameterValues);
+                const currentSeeds = resolvedSeedsForPreset(presetId, parameterValues);
                 desired = await computeDesiredPresetState({ settings: settingsPatch, templates: effectiveTemplates, presetId: presetId, seeds: currentSeeds, record: currentRecord, replace, seedTypes: await readSeedTypes(pmDir, client) });
                 effectivePatch = desired.settings;
                 requireSeedCapabilities(desired.seeds.length, client);
@@ -451,7 +380,7 @@ export async function applyPreset(context, input) {
                                 continue;
                             }
                             for (const key of Object.keys(current[tree])) {
-                                if (!Object.prototype.hasOwnProperty.call(patch, key)) {
+                                if (!Object.hasOwn(patch, key)) {
                                     replacementResets.push(`${tree}.${key}`);
                                 }
                             }
@@ -708,9 +637,6 @@ function deepMergeJson(base, patch) {
         setJsonProperty(result, key, value);
     }
     return result;
-}
-function sortTemplateOptions(options) {
-    return Object.fromEntries(Object.entries(options).sort(([left], [right]) => left.localeCompare(right)));
 }
 function isJsonObject(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);

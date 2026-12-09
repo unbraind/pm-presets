@@ -1,3 +1,5 @@
+import { collectLogLines } from "./support/harness.ts";
+import { tempRoot } from "./support/workspace.ts";
 /**
  * Tests for seed definitions and the pure dry-run plan / argv builder.
  * Imports the TypeScript sources directly so coverage is measured on the
@@ -6,8 +8,6 @@
 
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { PmClient } from "@unbrained/pm-cli/sdk";
@@ -88,8 +88,7 @@ test("unknown preset id yields no seeds", () => {
 
 /** Initialize a real tracker outside a git repository. */
 async function workspace(t: TestContext): Promise<PmClient> {
-  const root = mkdtempSync(join(tmpdir(), "pm-presets-seeds-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "pm-presets-seeds-");
   const client = new PmClient({ cwd: root, pmRoot: join(root, ".agents", "pm"), noExtensions: true, author: "seed-test" });
   await client.init();
   return client;
@@ -135,8 +134,7 @@ test("SDK seed failures tolerate thrown extension values and empty diagnostics",
 
 test("runPresetSeeds logs seedless, preview, success and native failure outcomes", async (t) => {
   const client = await workspace(t);
-  const lines: string[] = [];
-  t.mock.method(console, "log", (...args: unknown[]) => { lines.push(args.map(String).join(" ")); });
+  const lines = collectLogLines(t);
   t.mock.method(console, "warn", (...args: unknown[]) => { lines.push(`WARN ${args.map(String).join(" ")}`); });
   await runPresetSeeds("/ws", "nope", { dryRun: false });
   assert.ok(lines.some((line) => line.includes("No starter seeds defined for 'nope'")));

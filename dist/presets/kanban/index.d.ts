@@ -31,9 +31,9 @@ export declare const ITEM_TYPES: SchemaItemTypeDefinition[];
  * expedite swimlane, and a `blocked` card in the blocked swimlane.
  */
 export declare const TEMPLATES: {
-    "card.json": import("../shared.ts").StoredCreateTemplateDocument;
-    "expedite.json": import("../shared.ts").StoredCreateTemplateDocument;
-    "blocked.json": import("../shared.ts").StoredCreateTemplateDocument;
+    "card.json": import("../template-document.ts").StoredCreateTemplateDocument;
+    "expedite.json": import("../template-document.ts").StoredCreateTemplateDocument;
+    "blocked.json": import("../template-document.ts").StoredCreateTemplateDocument;
 };
 /**
  * Command handler for the kanban setup command: delegates the settings,

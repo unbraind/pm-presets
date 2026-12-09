@@ -1,10 +1,10 @@
+import { roadmapReadCommands } from "./support/harness.ts";
+import { tempSdkWorkspace } from "./support/workspace.ts";
 /** Semantic secret destinations and final composed strings remain safe at every boundary. */
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { PmClient, createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
 import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
 import type { CommandHandlerContext } from "@unbrained/pm-cli/sdk/authoring";
 import mod from "../src/index.ts";
@@ -65,11 +65,7 @@ test("property: every secret-reference destination redacts legacy values indepen
 });
 
 test("property: final substitution never assembles a binding across parameter or literal boundaries", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "preset-composition-boundary-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm");
-  const client = new PmClient({ cwd: root, pmRoot, noExtensions: true }); await client.init();
-  const sdk = createExtensionCommandSdk(pmRoot, client);
+  const { pmRoot, sdk } = await tempSdkWorkspace(t, "preset-composition-boundary-");
   const before = trackerBytes(pmRoot);
   const names = ["left", "middle", "right"];
   const targets = ["${param:missing}", "${param:left}", "${param:hold}", "${param:token}", "${param:bad name}", "${param:"];
@@ -119,11 +115,7 @@ test("property: final substitution never assembles a binding across parameter or
 });
 
 test("property: composed defaults refuse across SDK commands and renderers without tracker changes", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "preset-composed-commands-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const pmRoot = join(root, ".agents", "pm");
-  const client = new PmClient({ cwd: root, pmRoot, noExtensions: true }); await client.init();
-  const sdk = createExtensionCommandSdk(pmRoot, client);
+  const { root, pmRoot, sdk } = await tempSdkWorkspace(t, "preset-composed-commands-");
   const harness = await createExtensionTestHarness(mod, { name: "pm-presets", capabilities: ["commands", "schema"] });
   assert.deepEqual(harness.activation.failed, []);
   const before = trackerBytes(pmRoot);
@@ -143,8 +135,7 @@ test("property: composed defaults refuse across SDK commands and renderers witho
         for (const [command, args, options] of [
           ["presets apply", ["startup-roadmap"], { withSeeds: true }], ["presets apply", ["startup-roadmap"], { dryRun: true, withSeeds: true }],
           ["presets diff", ["startup-roadmap"], {}], ["presets", [], { diff: "startup-roadmap" }],
-          ["presets show", ["startup-roadmap"], {}], ["presets list", [], {}], ["presets", [], { list: true }],
-          ["presets validate", [], {}], ["presets plan", ["startup-roadmap"], { withSeeds: true }],
+          ...roadmapReadCommands, ["presets plan", ["startup-roadmap"], { withSeeds: true }],
           ["presets stack", [], { input: stack }],
         ] as const) {
           // A seeds-only stack does not consume settings/templates. Exercise it

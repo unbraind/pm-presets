@@ -65,7 +65,7 @@ test("--replace removes an owned tree the preset does not set", () => {
   const patchNoTesting = { id_prefix: "p-", governance: { preset: "minimal" } };
   const replaced = mergePresetSettings(base, patchNoTesting, true);
   assert.deepStrictEqual(replaced.governance, { preset: "minimal" });
-  assert.ok(!Object.prototype.hasOwnProperty.call(replaced, "testing"));
+  assert.ok(!Object.hasOwn(replaced, "testing"));
 });
 
 test("deep merge replaces a scalar with an object and an object with a scalar", () => {

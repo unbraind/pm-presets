@@ -36,7 +36,7 @@ function readPath(root, dotted) {
     }
     let current = root;
     for (const segment of dotted.split(".")) {
-        if (!isJsonObject(current) || !Object.prototype.hasOwnProperty.call(current, segment)) {
+        if (!isJsonObject(current) || !Object.hasOwn(current, segment)) {
             return { found: false, value: undefined };
         }
         current = current[segment];

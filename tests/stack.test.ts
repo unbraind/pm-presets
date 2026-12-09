@@ -1,8 +1,8 @@
+import { tempRoot } from "./support/workspace.ts";
 import { testDepth } from "./support/depth.ts";
 /** Real host planning, strict input fuzzing and native-state preservation outside git. */
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { createExtensionCommandSdk, PmClient, planProfileApplication, locateItem, readLocatedItem, readSettings, runTemplatesSave } from "@unbrained/pm-cli/sdk";
@@ -16,8 +16,7 @@ import mod from "../src/index.ts";
 
 /** Initialize the actual SDK without an enclosing repository. */
 async function workspace(t: TestContext) {
-  const root = mkdtempSync(join(tmpdir(), "preset-stack-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "preset-stack-");
   const pmRoot = join(root, ".agents", "pm");
   const client = new PmClient({ pmRoot, cwd: root, noExtensions: true, author: "stack-test" });
   await client.init();

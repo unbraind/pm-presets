@@ -34,9 +34,9 @@ export declare const SETTINGS: {
  * hotfix fields that workflow expects.
  */
 export declare const TEMPLATES: {
-    "incident.json": import("../shared.ts").StoredCreateTemplateDocument;
-    "hotfix-task.json": import("../shared.ts").StoredCreateTemplateDocument;
-    "regression.json": import("../shared.ts").StoredCreateTemplateDocument;
+    "incident.json": import("../template-document.ts").StoredCreateTemplateDocument;
+    "hotfix-task.json": import("../template-document.ts").StoredCreateTemplateDocument;
+    "regression.json": import("../template-document.ts").StoredCreateTemplateDocument;
 };
 /**
  * Command handler for `pm triage-setup`: hand the bug-triage settings, templates,

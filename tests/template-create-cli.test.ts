@@ -1,8 +1,9 @@
+import { installBuiltPreset } from "./support/process-fixtures.ts";
+import { tempRoot } from "./support/workspace.ts";
 /** Verify the installed host's template-to-create handoff on a real non-Git tracker. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 import { decodeToon } from "@unbrained/pm-cli/sdk/testing";
@@ -17,8 +18,7 @@ const defaults = {
 
 /** Run the installed CLI without a Git executable, inherited extensions, or reporting. */
 function scratchTracker(t: TestContext) {
-  const root = mkdtempSync(join(tmpdir(), "preset-template-create-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const root = tempRoot(t, "preset-template-create-");
   const pmRoot = join(root, ".agents", "pm");
   const cli = resolve("node_modules/@unbrained/pm-cli/dist/cli.js");
   /** Invoke the actual launcher and check the process exit independently of the payload. */
@@ -37,15 +37,6 @@ function scratchTracker(t: TestContext) {
   run(["init"]);
   assert.equal(existsSync(join(root, ".git")), false);
   return { pmRoot, run };
-}
-
-/** Install the same extension entry and manifest the host discovers in a consumer. */
-function installPresets(pmRoot: string) {
-  const extension = join(pmRoot, "extensions", "pm-presets");
-  mkdirSync(extension, { recursive: true });
-  for (const file of ["package.json", "manifest.json", "dist"]) {
-    cpSync(resolve(file), join(extension, file), { recursive: true });
-  }
 }
 
 /** Place a synthetic user template in the native directory without exercising template save. */
@@ -72,7 +63,7 @@ function decode<T>(text: string, format: readonly string[]): T {
 
 test("native create carries installed preset defaults, explicit options and unsets into storage", (t) => {
   const { pmRoot, run } = scratchTracker(t);
-  installPresets(pmRoot);
+  installBuiltPreset(pmRoot);
   writeTemplate(pmRoot, "handoff", defaults);
   for (const format of formats) {
     for (const override of [false, true]) {
@@ -112,7 +103,7 @@ test("native create carries installed preset defaults, explicit options and unse
 
 test("preset projection guard refuses native create before writing when a stored own key is lost", (t) => {
   const { pmRoot, run } = scratchTracker(t);
-  installPresets(pmRoot);
+  installBuiltPreset(pmRoot);
   writeTemplate(pmRoot, "guarded", { ...defaults, ["__proto__"]: "synthetic-own-value" });
   const before = taskState(pmRoot);
   for (const format of formats) {

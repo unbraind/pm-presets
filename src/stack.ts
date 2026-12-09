@@ -1,4 +1,5 @@
 /** Catalog ownership adapter; host profile planning and settings normalization own target semantics. */
+import { canonicalJsonWithSortedKeys, isPlainJsonObject, setJsonProperty } from "./json-object.ts";
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -12,7 +13,6 @@ import { resolvedSeedsForPreset, type SeedItem } from "./seeds.ts";
 import { loadTemplateSdk, mergePresetSettings } from "./presets/shared.ts";
 import { ParameterRefusal } from "./params.ts";
 import { resolveSimulationSdk } from "./sdk-loader.ts";
-import { setJsonProperty } from "./json-object.ts";
 import { normalizeSeedArtifact } from "./desired-state.ts";
 import { readSeedTypes } from "./artifact-reader.ts";
 
@@ -69,17 +69,13 @@ export interface PresetStackPlan {
   readonly seeds: readonly { readonly identity: string; readonly owner: PresetId; readonly item: SeedItem }[];
 }
 
-/** Recognize plain JSON objects, excluding custom prototypes. */
-function object(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype;
-}
 /** Fail the single request schema before any provider or filesystem access. */
 function invalid(): never {
   throw new StackRefusal("invalid_input", "Use {selections:[{preset,settings?,templates?,seeds?}],choices?:{conflictPointer:preset}}; select 1-7 unique bundled ids, boolean flags, and at most 128 choices. See the stack example.");
 }
 /** Strict boundary: reject accessors, hidden properties, sparse arrays, extra keys and unbounded inputs. */
 function parseInput(input: unknown): PresetStackInput {
-  if (!object(input)) invalid();
+  if (!isPlainJsonObject(input)) invalid();
   const own = Reflect.ownKeys(input);
   if (own.some((key) => typeof key !== "string" || !["selections", "choices"].includes(key)
     || !Object.getOwnPropertyDescriptor(input, key)?.enumerable || !Object.hasOwn(Object.getOwnPropertyDescriptor(input, key)!, "value"))) invalid();
@@ -92,7 +88,7 @@ function parseInput(input: unknown): PresetStackInput {
     const descriptor = Object.getOwnPropertyDescriptor(selections, String(index));
     if (!descriptor || !Object.hasOwn(descriptor, "value")) invalid();
     const entry: unknown = descriptor.value;
-    if (!object(entry) || Reflect.ownKeys(entry).some((key) => typeof key !== "string"
+    if (!isPlainJsonObject(entry) || Reflect.ownKeys(entry).some((key) => typeof key !== "string"
       || !["preset", "settings", "templates", "seeds"].includes(key)
       || !Object.getOwnPropertyDescriptor(entry, key)?.enumerable || !Object.hasOwn(Object.getOwnPropertyDescriptor(entry, key)!, "value"))) invalid();
     if (typeof entry.preset !== "string" || !PRESET_REGISTRY.some(({ id }) => id === entry.preset) || seen.has(entry.preset)) invalid();
@@ -103,7 +99,7 @@ function parseInput(input: unknown): PresetStackInput {
     parsed.push(selection);
   }
   const choices = input.choices === undefined ? {} : input.choices;
-  if (!object(choices) || Reflect.ownKeys(choices).length > 128) invalid();
+  if (!isPlainJsonObject(choices) || Reflect.ownKeys(choices).length > 128) invalid();
   for (const key of Reflect.ownKeys(choices)) {
     if (typeof key !== "string" || key.length > 512 || !/^\/(settings|templates|seeds)\/.+/.test(key)) invalid();
     const descriptor = Object.getOwnPropertyDescriptor(choices, key)!;
@@ -111,17 +107,11 @@ function parseInput(input: unknown): PresetStackInput {
   }
   return { selections: parsed.sort((a, b) => a.preset < b.preset ? -1 : 1), choices: { ...choices } as Record<string, PresetId> };
 }
-/** Stable key-order comparison for bundled JSON values and host canonical snapshots. */
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (object(value)) return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`;
-  return String(JSON.stringify(value));
-}
 /** Encode one JSON pointer segment without conflating slashes or tildes. */
 function escape(value: string): string { return value.replaceAll("~", "~0").replaceAll("/", "~1"); }
 /** Flatten settings leaves only; arrays and empty objects remain atomic. */
 function leaves(value: unknown, prefix = ""): Map<string, unknown> {
-  if (object(value) && Object.keys(value).length > 0) {
+  if (isPlainJsonObject(value) && Object.keys(value).length > 0) {
     return new Map(Object.keys(value).sort().flatMap((key) => [...leaves(value[key], `${prefix}/${escape(key)}`)]));
   }
   return new Map([[prefix, value]]);
@@ -165,7 +155,7 @@ export async function planPresetStack(pmRoot: string, sdk: ExtensionCommandSdk, 
   const ownership: PresetStackOwnership[] = [];
   const resolved = new Map<string, { owner: PresetId; value: unknown }>();
   for (const [path, entries] of [...candidates].sort(([a], [b]) => a < b ? -1 : 1)) {
-    const conflict = new Set(entries.map(({ value }) => canonical(value))).size > 1;
+    const conflict = new Set(entries.map(({ value }) => canonicalJsonWithSortedKeys(value))).size > 1;
     const choice = request.choices![path];
     if (choice && (!conflict || !entries.some(({ owner }) => owner === choice))) invalid();
     const selected = choice ? entries.find(({ owner }) => owner === choice)! : entries[0];
@@ -213,11 +203,11 @@ export async function planPresetStack(pmRoot: string, sdk: ExtensionCommandSdk, 
       });
     } finally { await rm(scratch, { recursive: true, force: true }); }
     const normalized = leaves(stackSettingsPreview(preview), "/settings");
-    if ([...resolved].some(([path, { value }]) => path.startsWith("/settings/") && canonical(normalized.get(path)) !== canonical(value))) {
+    if ([...resolved].some(([path, { value }]) => path.startsWith("/settings/") && canonicalJsonWithSortedKeys(normalized.get(path)) !== canonicalJsonWithSortedKeys(value))) {
       throw new StackRefusal("normalization_conflict", "Host governance normalization changes a selected setting. Choose coherent owners for governance and mirrored validation leaves, or select settings from just one preset, then replan.");
     }
     const old = leaves(before, "/settings");
-    const settingsChanges = [...new Set([...old.keys(), ...normalized.keys()])].sort().filter((path) => canonical(old.get(path)) !== canonical(normalized.get(path)));
+    const settingsChanges = [...new Set([...old.keys(), ...normalized.keys()])].sort().filter((path) => canonicalJsonWithSortedKeys(old.get(path)) !== canonicalJsonWithSortedKeys(normalized.get(path)));
     const hostPlan = host.planProfileApplication(profile, { typesRaw: null, statusesRaw: null, fieldsRaw: null, workflows: [], settings: before, templates: currentTemplates, installedPackages: new Set() });
     return { ...base, profile, hostPlan, settingsPatch: patch, settingsChanges, seeds };
   } catch (error) {

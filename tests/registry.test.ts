@@ -1,3 +1,5 @@
+import { manifestPresetHarness } from "./support/harness.ts";
+import { readFileSync } from "node:fs";
 /**
  * Tests for pm-presets registry and preset descriptors.
  * Uses Node.js built-in test runner (no extra deps). Imports the TypeScript
@@ -6,43 +8,12 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, join } from "node:path";
-import { createExtensionTestHarness, type ExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
-import type { ExtensionCapability } from "@unbrained/pm-cli/sdk/authoring";
 
 import mod, { PRESET_REGISTRY } from "../src/index.ts";
 import * as registryMod from "../src/registry.ts";
 import type { PresetId } from "../src/registry.ts";
 
-/**
- * Capabilities the on-disk `manifest.json` declares.
- *
- * Read from the manifest so activation runs under the exact grant the published
- * package ships with: a surface registered without a matching capability fails
- * here the same way it would in the CLI, instead of passing against a stub.
- */
-const MANIFEST_CAPABILITIES: readonly ExtensionCapability[] = (
-  JSON.parse(
-    readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "manifest.json"), "utf8"),
-  ) as { capabilities: ExtensionCapability[] }
-).capabilities;
-
-let cachedHarness: Promise<ExtensionTestHarness> | undefined;
-
-/** Activate pm-presets through pm's real extension loader, once per test process. */
-function activatePresets(): Promise<ExtensionTestHarness> {
-  cachedHarness ??= (async () => {
-    const harness = await createExtensionTestHarness(mod, {
-      name: "pm-presets",
-      capabilities: MANIFEST_CAPABILITIES,
-    });
-    assert.deepEqual(harness.activation.failed, [], "extension activation must not fail");
-    return harness;
-  })();
-  return cachedHarness;
-}
+const activatePresets = manifestPresetHarness();
 
 test("PRESET_REGISTRY exports an array", () => {
   assert.ok(Array.isArray(PRESET_REGISTRY));
@@ -115,7 +86,6 @@ test("kanban registry metadata matches the bundled settings", () => {
 });
 
 test("bundled preset catalog stays in sync with the registry", async () => {
-  const { readFileSync } = await import("node:fs");
   // The preset catalog lives in its own `presets.json`, not in `manifest.json`:
   // the CLI's extension-manifest vocabulary is a closed key set and silently
   // ignores (and since pm-cli 2026.8.19, warns about) any other key.

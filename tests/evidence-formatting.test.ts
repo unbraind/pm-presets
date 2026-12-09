@@ -1,7 +1,8 @@
+import { stagePackageFixture } from "./support/process-fixtures.ts";
 /** Property checks must survive script formatting without executing either CLI's filesystem setup. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -16,11 +17,7 @@ const countNames = [
 test("reporting properties survive line endings, brace layout and timing-local renaming", (t) => {
   const repo = resolve(import.meta.dirname, ".."), root = mkdtempSync(join(tmpdir(), "presets-report-formatting-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  cpSync(join(repo, "src"), join(root, "src"), { recursive: true });
-  mkdirSync(join(root, "scripts"), { recursive: true });
-  mkdirSync(join(root, "tests/fixtures"), { recursive: true });
-  for (const file of ["package.json", "scripts/main-invocation.ts", "tests/evidence-counts.test.ts", "tests/fixtures/params-secret-oracle.ts", "tests/fixtures/revert-evidence.ts"]) cpSync(join(repo, file), join(root, file));
-  symlinkSync(realpathSync(join(repo, "node_modules")), join(root, "node_modules"), process.platform === "win32" ? "junction" : "dir");
+  stagePackageFixture(repo, root, ["src", "package.json", "tests/fixtures/params-secret-oracle.ts", "tests/fixtures/revert-evidence.ts", "scripts/main-invocation.ts", "scripts/public-snapshot.ts", "tests/evidence-counts.test.ts"]);
   const childEnv = { ...process.env };
   delete childEnv.NODE_TEST_CONTEXT;
   const scripts = ["scripts/sdk-seed-differential.ts", "scripts/validate-plan-public.ts"];

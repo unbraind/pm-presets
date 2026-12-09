@@ -7,7 +7,7 @@ import { join, relative } from "node:path";
 /** Random credentials and transformations that value-based redaction tends to miss. */
 export function secretCorpus(): string[] {
   const token = `synthetic-${randomBytes(18).toString("hex")}`;
-  const raw = `${token}\"\\é/end`;
+  const raw = `${token}"\\é/end`;
   return [raw, JSON.stringify(raw).slice(1, -1), encodeURIComponent(raw), Buffer.from(raw).toString("base64"), `${token.slice(0, 15)} ${token.slice(15)}`];
 }
 
