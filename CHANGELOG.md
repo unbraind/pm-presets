@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2026.12.10 - 2026-12-10
+
+### Fixed
+
+- Release hooks call pm-changelog directly (\#276) ([pm-vd12](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-vd12.toon))
 
 ### Dependencies
 

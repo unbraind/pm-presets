@@ -2,19 +2,18 @@ id: pm-presets-shared-changelog-date
 title: Use pm-ops' shared changelog date verifier export
 description: Adopt the shared verifier after the direct-hook prerequisite in pm-vd12 and PR #280. Cover checked-in and already-pinned release hooks as in pm-linear#262.
 type: Chore
-status: in_progress
+status: open
 priority: 2
 tags[1]: "gh:unbraind/pm-presets#276"
 created_at: "2026-12-10T19:15:11.603Z"
-updated_at: "2026-12-10T19:18:43.141Z"
-assignee: codex-sol
-claim_principal: codex-sol
+updated_at: "2026-12-10T20:00:15.810Z"
 author: codex-sol
-comments[4]{created_at,author,text}:
+comments[5]{created_at,author,text}:
   "2026-12-10T19:15:19.856Z",codex-sol,"Pre-edit baseline on pm-presets origin/main 60bb8cc (2026-12-10): pm-ops 2026.12.10 and pm-ops origin/main 3dbd88b (#421 and #428) both returned zero failures and audited 12 package.json generator invocations. Published pm-ops passed the 2026.1.2 heading probe and undated control. The main build passed those and the same-day 2026.1.2-2 probe and undated control. The direct-hook prerequisite pm-vd12 explicitly leaves this migration separate."
   "2026-12-10T19:17:27.754Z",codex-sol,"Pinned pm-ops exactly to 2026.12.10. A structural lockfile comparison found only the root pm-ops pin and its node_modules package entry changed. No bun.lock is tracked. Replaced the vendored verifier with the shared export behind the existing isMainInvocation helper and kept the release workflow ref unchanged. Copied the pm-linear two-state selector and confirmed its in-memory replay matches the installed pm-ops 2026.12.10 date rewriter for changelog:full, changelog:check, and release:notes."
   "2026-12-10T19:17:31.965Z",codex-sol,"Revert proof: restoring only the old version-derived-only selector made the prepared-state row exit 1 with \"prepared hooks must stay selected and keep the release day\". Restoring the two-state selector made the same row pass. The checked-in hooks and all prepared hooks are selected, with prepared ISO days retained."
   "2026-12-10T19:18:43.135Z",codex-sol,"Initial gates passed: node --test --test-concurrency=2 tests/verify-release-changelog-date.test.ts (4/4 direct and linked), npm run verify:release-changelog-date, npm run typecheck, npm run build:test, npm run lint, npm run docstring (125 files, 267 declarations), and npm run changelog:check:local. No generated changelog change requested by the check. Publication of the current daily pm-presets release is the PR gate."
+  "2026-12-10T20:00:09.879Z",codex-sol,"Confirmed v2026.12.10 published on GitHub and merged pm-presets main a0ae1a9. Reinstalled the locked graph and rechecked the lockfile delta (pm-ops only) and unchanged release caller. Post-merge gates passed: launcher 4/4 direct and linked, the shared date verifier (12 invocations), typecheck, test compilation, lint, docstrings, clean-home strict tracker health, and production audit (zero vulnerabilities). The PR can now open for the required CI checks."
 files[4]{path,scope}:
   package-lock.json,project
   package.json,project
