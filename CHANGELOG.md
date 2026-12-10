@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Release hooks call pm-changelog directly (\#276) ([pm-vd12](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-vd12.toon))
+
 ### Dependencies
 
 - Bump actions/setup-node from 7.1.0 to 7.2.0 ([#278](https://github.com/unbraind/pm-presets/pull/278))
