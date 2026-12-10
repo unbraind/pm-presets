@@ -30,9 +30,13 @@ export const VERSION_INPUTS = ["--release-version-from-package", "--release-vers
 /** The flag under audit: it makes the no-tag heading version-derived. */
 export const DATE_FLAG = "--date-from-version";
 
-/** Match distinct generator options without accepting a longer flag or option value. */
-const DATE_FROM_VERSION_OPTION = /(?<!\S)--date-from-version(?!\S)/;
-const DATE_FALLBACK_OPTION = /(?<!\S)--date-fallback(?:[ \t]+|=)(\d{4}-\d{2}-\d{2})(?!\S)/;
+/**
+ * Match distinct generator options without accepting a longer flag or option value.
+ * Sources are raw `package.json` lines, so a quote also ends an option: a script
+ * whose last word is the date policy reads `--date-from-version",`.
+ */
+const DATE_FROM_VERSION_OPTION = /(?<![^\s"'])--date-from-version(?![^\s"'])/;
+const DATE_FALLBACK_OPTION = /(?<![^\s"'])--date-fallback(?:[ \t]+|=)(\d{4}-\d{2}-\d{2})(?![^\s"'])/;
 
 /** Match the exact policy forms written by the checked-in and prepared manifests. */
 function hasDatePolicy(command: string): boolean {
