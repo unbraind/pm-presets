@@ -1,0 +1,47 @@
+id: pm-vd12
+title: Release hooks call pm-changelog directly (#276)
+description: Expose direct generator calls to Daily Release while preserving the package-owned tracker reader and changelog checks. The shared date verifier migration remains separate.
+type: Issue
+status: open
+priority: 2
+tags[1]: "gh:unbraind/pm-presets#276"
+created_at: "2026-12-10T16:59:44.839Z"
+updated_at: "2026-12-10T18:35:18.684Z"
+author: codex-sol
+comments[13]{created_at,author,text}:
+  "2026-12-10T17:00:15.925Z",codex-sol,"Confirmed #279 merged at 16:12Z and run 48595057107 failed in Prepare npm changelog hooks. The wrapper was introduced by #254 to exclude current upstream-tagged rows before historical replay. The older checker from #203 accepts canonical closeout history as well as a prepared release and preserves strict publication verification."
+  "2026-12-10T17:05:31.570Z",codex-sol,"The v2026.12.06 parser accepts the direct generator and refused the original manifest with release_hook_unsupported_construct. Its continuation policy also refuses --no-pending-release on a versioned release hook, so historical-only checking remains a separate CI and release:check fallback. Publication and the shared preparer use the direct prepared projection."
+  "2026-12-10T17:08:22.562Z",codex-sol,"Independently checked the unmodified workflow caller against pm-ops release-caller at 4243e953 and v2026.12.10 using the canonical v2026.12.06 tag mapping. The old validator refuses the absent optional publication-commit and the main-only release-enabled guard, while the newer validator verifies this as a legacy caller with tag continuation unavailable. This is pm-ops#395, not a hook failure. No caller or dependency pin changes."
+  "2026-12-10T17:08:30.771Z",codex-sol,"The repository generator creates an Unreleased Dependencies section from merged Dependabot PRs. It does not list this open issue as delivered. Keeping the item open as requested, with no manufactured closeout or hand-edited changelog."
+  "2026-12-10T17:12:45.089Z",codex-sol,"The repo-pinned pm test --run --progress focused command passed. In a disposable checkout, reverting only the reader projection failed the alternate non-Git tracker test, and reverting only the vendored date policy matcher failed the prepared fallback test. Type checks, lint, docstrings and duplication also passed without threshold changes."
+  "2026-12-10T17:12:51.519Z",codex-sol,"Compared npm run --silent changelog:check and npm run --silent release:notes against the origin/main wrapper in one scratch checkout with the same tracker, Git history and generated CHANGELOG.md. Both stdout and stderr were byte-identical, including the 52-byte Markdown notes and GitHub step summary."
+  "2026-12-10T17:14:45.228Z",codex-sol,"Extracted and ran the actual Prepare npm changelog hooks step from pm-ops 4243e953 with its default hook inputs, Node 22.18.0 and npm 11.21.0. Normal prepare retained --date-from-version in all three hooks. The dependency-only control removed --include-empty from the scratch inputs and the step inserted it in all three. The normal and dependency-only manifests, changelogs and notes were byte-identical. Re-prepare replaced the date option in exactly changelog:full, changelog:check and release:notes with --date-fallback 2026-12-11. Generation, checking and notes passed for all three cases. The candidate heading changed from 2026.12.10 - 2026-12-10 to 2026.12.10 - 2026-12-11. Restoring the wrapper failed the pinned step with release_hook_unsupported_construct."
+  "2026-12-10T17:14:49.585Z",codex-sol,"Repeated same-tree output equivalence with a stamped dependency-only window. The origin/main and direct hooks matched byte for byte for changelog check stdout and stderr, notes stdout and stderr, and the 390-byte GitHub step summary. The existing inline generator and checker were replaced by direct calls, with a separate historical checker exposed in the manifest."
+  "2026-12-10T17:39:53.329Z",codex-sol,"The branch npm run release:check passed with 388 tests, zero failures or skips and all thresholds met over the existing 39-file coverage scope. The prepared fixture checks the fallback-dated candidate and the unchanged version-derived publication output separately, so it never assumes the shared step also rewrites the publication-only command."
+  "2026-12-10T17:47:59.805Z",codex-sol,"The final branch fixture also passed bun run release:check with 388 tests, zero failures or skips and all thresholds met over the existing 39-file coverage scope. The fixture now checks a prepared release and an independent publication rendering under their respective date policies."
+  "2026-12-10T17:56:03.369Z",codex-sol,"The dependency-only prepared copy passed npm run release:check with 388 tests, zero failures or skips and all 39 measured sources meeting their thresholds. This includes every test and verifier that reads the manifest scripts after the shared step inserts --include-empty. Its prepared manifest, changelog and notes matched the normal prepare bytes."
+  "2026-12-10T18:04:08.260Z",codex-sol,"The re-prepared copy with --date-fallback 2026-12-11 passed npm run release:check with 388 tests and no failures or skips. This covered every package-script reader and verifier on the rewritten manifest. Both branch gates and both prepared-copy gates passed unchanged coverage thresholds over 39 measured files. No live release or publishing action was taken."
+  "2026-12-10T18:35:17.412Z","harness:claude-code","Orchestrator review fix (Greptile P2 on #280): the vendored verifier scans raw package.json lines, so a date policy ending a script reads --date-from-version followed by a closing quote, which the new (?!\\S) lookahead refused. Both option patterns now treat a quote as a boundary too. New test: a raw JSON manifest with each policy as the script's last word passes, and the refused spellings still fail. Revert proof: with the previous patterns the new test fails (25 pass, 1 fail); with the fix the file passes 26/26. Gates: check, lint, duplication, docstring, coverage (389/389, 100%) and changelog:check:local pass."
+files[7]:
+  - path: .github/workflows/ci.yml
+    scope: project
+  - path: package.json
+    scope: project
+  - path: scripts/changelog-item-reader.ts
+    scope: project
+  - path: scripts/verify-release-changelog-date.ts
+    scope: project
+    note: date option boundary accepts a JSON closing quote
+  - path: tests/closeout-history.test.ts
+    scope: project
+  - path: tests/release-workflow.test.ts
+    scope: project
+  - path: tests/verify-release-changelog-date.test.ts
+    scope: project
+tests[3]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  node --test --test-concurrency=2 tests/release-workflow.test.ts tests/verify-release-changelog-date.test.ts tests/closeout-history.test.ts tests/closeout-attribution.test.ts,project,codex-sol,"2026-12-10T17:05:45.822Z",local_mutation,fix/direct-changelog-hooks
+  "npm run release:check",project,codex-sol,"2026-12-10T17:05:50.615Z",local_mutation,fix/direct-changelog-hooks
+  "bun run release:check",project,codex-sol,"2026-12-10T17:05:55.224Z",local_mutation,fix/direct-changelog-hooks
+docs[1]{path,scope}:
+  docs/closeout-attribution.md,project
+body: ""

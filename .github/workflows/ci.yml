@@ -87,7 +87,7 @@ jobs:
 
       - name: Check documentation and tracker changes
         if: steps.changes.outputs.code != 'true'
-        run: npm run changelog:check
+        run: npm run changelog:check:local
 
       - name: Build and verify committed output is current
         if: steps.changes.outputs.code == 'true'
@@ -177,7 +177,7 @@ jobs:
         shell: bash
         run: |
           ./node_modules/.bin/pm health --strict-exit --require-merge-drivers
-          npm run changelog:check
+          npm run changelog:check:local
 
       - name: Exercise the real Windows command parser
         if: steps.changes.outputs.code == 'true'

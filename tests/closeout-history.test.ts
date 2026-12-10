@@ -55,18 +55,18 @@ test("untagged closeouts generate and verify history without accepting it for pu
     return result;
   }
   /** Feed CRLF notes through a Windows-style checkout and the real byte checker. */
-  function checkWindowsCheckout(notes: string) {
+  function checkWindowsCheckout(notes: string, script = "changelog:check:local") {
     const changelog = join(root, "CHANGELOG.md");
     const crlf = notes.replace(/\r?\n/g, "\r\n");
     assert.notEqual(crlf, notes, "fixture must actually contain CRLF");
     writeFileSync(changelog, crlf);
-    run("npm", ["run", "changelog:check"], 1);
+    run("npm", ["run", script], 1);
     assert.equal(readFileSync(changelog, "utf8"), crlf, "failed checks must not rewrite notes");
     run("git", ["-c", "core.autocrlf=true", "add", ".gitattributes", "CHANGELOG.md"]);
     rmSync(changelog);
     run("git", ["-c", "core.autocrlf=true", "checkout-index", "--force", "--", "CHANGELOG.md"]);
     assert.equal(readFileSync(changelog, "utf8"), notes, "the repository attribute must override autocrlf and check out LF");
-    run("npm", ["run", "changelog:check"]);
+    run("npm", ["run", script]);
     assert.equal(readFileSync(changelog, "utf8"), notes, "successful checks must not rewrite notes");
   }
   const pmRoot = join(root, ".agents", "pm");
@@ -128,17 +128,17 @@ test("untagged closeouts generate and verify history without accepting it for pu
   }
   assert.ok(notes.includes(reopenedPackage.title), "preserve an earlier package fix through a recurrence");
   assert.ok(!notes.includes("## 2026.12.1"));
-  run("npm", ["run", "changelog:check"]);
+  run("npm", ["run", "changelog:check:local"]);
 
   const changelog = join(root, "CHANGELOG.md");
   writeFileSync(changelog, unfiltered);
-  run("npm", ["run", "changelog:check"], 1);
+  run("npm", ["run", "changelog:check:local"], 1);
   assert.equal(readFileSync(changelog, "utf8"), unfiltered, "a drift check must preserve the input bytes");
   run("npm", ["run", "changelog", "--", "--no-pending-release"]);
   assert.equal(readFileSync(changelog, "utf8"), notes, "the default generator must repair the entire stale file");
 
   const historyArgs = ["--all-release-tags", "--no-pending-release", "--version=v2026.11.5"];
-  const json = run("npm", ["run", "--silent", "release:notes", "--", ...historyArgs, "--pm-root", pmRoot, "--format", "json"]).stdout;
+  const json = run("npm", ["run", "--silent", "release:notes", "--", ...historyArgs, `--pm-arg=--pm-path=${pmRoot}`, "--format", "json"]).stdout;
   const structured = JSON.parse(json) as ChangelogDocument;
   const publishedIds = structured.releases.flatMap(({ sections }) => sections.flatMap(({ items }) => items.map(({ id }) => id)));
   assert.ok(publishedIds.includes(reopenedPackage.id), "JSON must retain the verified package occurrence");
@@ -153,23 +153,51 @@ test("untagged closeouts generate and verify history without accepting it for pu
 
   checkWindowsCheckout(notes);
 
-  const pending = (await client.create({ type: "Issue", title: "Newly delivered package mitigation", status: "closed", closeReason: "Fixture closeout", completedAt: "2026-11-06T12:00:00Z" })).item;
+  const pending = (await client.create({ type: "Issue", title: "Newly delivered package mitigation", status: "closed", closeReason: "Fixture closeout", release: "2026.12.1", completedAt: "2026-11-06T12:00:00Z" })).item;
   run("npm", ["run", "closeout:check"]);
   notes = readFileSync(join(root, "CHANGELOG.md"), "utf8");
   assert.ok(notes.includes(pending.title));
   assert.ok(!notes.includes("## 2026.12.1"));
-  run("npm", ["run", "changelog:check"]);
+  run("npm", ["run", "changelog:check:local"]);
+  run("npm", ["run", "changelog:check"], 1);
   run("npm", ["run", "changelog:check:release"], 1);
   assert.equal(readFileSync(join(root, "CHANGELOG.md"), "utf8"), notes, "checks never rewrite the historical artifact");
 
   run("npm", ["run", "changelog:full"]);
-  const releaseNotes = readFileSync(join(root, "CHANGELOG.md"), "utf8");
+  const releaseNotes = readFileSync(changelog, "utf8");
   assert.ok(releaseNotes.includes("## 2026.12.1"));
-  run("npm", ["run", "changelog:check"]);
-  run("npm", ["run", "changelog:check:release"]);
-  checkWindowsCheckout(releaseNotes);
+  checkWindowsCheckout(releaseNotes, "changelog:check");
+
+  // Daily Release can pin a different date in the prepared hooks. The default
+  // generator and prepublish check keep the version-derived policy, so exercise
+  // them against their own output rather than the (possibly pinned) candidate.
+  run("npm", ["run", "changelog"]);
+  const publishNotes = readFileSync(changelog, "utf8");
   run("npm", ["run", "changelog:check:release"]);
   assert.equal(manifest.scripts.prepublishOnly, "npm run release:check && npm run changelog:check:release");
-  writeFileSync(join(root, "CHANGELOG.md"), releaseNotes.replace(pending.title, "Incorrect entry"));
-  run("npm", ["run", "changelog:check"], 1);
+  writeFileSync(changelog, publishNotes.replace(pending.title, "Incorrect entry"));
+  run("npm", ["run", "changelog:check:release"], 1);
+});
+
+test("the pinned reader honors a forwarded tracker path without a Git checkout", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "presets reader fixture "));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const tracker = join(root, "alternate tracker");
+  const client = new PmClient({ cwd: root, pmRoot: tracker, noExtensions: true, author: "test-author" });
+  await client.init();
+  const { item } = await client.create({ type: "Issue", title: "Synthetic alternate tracker item", tags: "upstream" });
+  const result = spawnCloseoutTool(process.execPath, [
+    resolve("scripts/changelog-item-reader.ts"),
+    "--pm-path=.agents/pm",
+    "--pm-path=alternate tracker",
+    "--output-budget", "unbounded", "--output-limit", "unbounded",
+    "list", "--all", "--full", "--strict-read", "--no-truncate", "--json",
+  ], {
+    cwd: root, encoding: "utf8", timeout: 30_000,
+    env: { ...stripToolEnv(process.env, (key) => key.startsWith("GIT_")),
+      PM_PATH: join(root, "unrelated tracker"), PM_TELEMETRY_DISABLED: "1", PM_SENTRY_DISABLED: "1" },
+  });
+  assert.equal(result.status, 0, result.error?.message ?? result.stderr);
+  const { items } = JSON.parse(result.stdout) as { items: { id: string; release?: string }[] };
+  assert.deepEqual(items.map(({ id, release }) => ({ id, release })), [{ id: item.id, release: "upstream" }]);
 });
