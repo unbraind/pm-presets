@@ -20,12 +20,17 @@ gate repeats it.
 A merge that references or mitigates a host defect does not establish its repair.
 
 Closeout generation passes `--no-pending-release`: an untagged package version
-does not announce a new release. CI checks exact native generator output in
-either historical-only or prepared-release mode, so both closeout PRs and release
-metadata PRs can validate their intended artifacts. Checks never rewrite the file.
-Publication also runs `changelog:check:release`, which requires the strict
-prepared-release projection; historical-only notes cannot satisfy that check.
-The release workflow's direct generation and check keep their release semantics.
+does not announce a new release. CI and `release:check` use
+`changelog:check:local` to accept either the prepared release or the canonical
+history projection. The Daily Release `changelog:check` hook and publication's
+`changelog:check:release` require the prepared projection. All checks are
+read-only. The shared preparer needs to see the direct generator call and
+rejects pending-release suppression in a versioned release hook.
+
+The direct hooks forward `.agents/pm` to the pinned item reader. To read a
+different tracker from this checkout, append `--pm-arg=--pm-path=<path>` to
+a generator or notes hook. This keeps Node's reader script before the tracker
+arguments in the child command.
 
 Before removing `upstream:unresolved`, record the actual upstream repair revision
 and SDK/CLI regression evidence meeting the follow-up's acceptance criteria.

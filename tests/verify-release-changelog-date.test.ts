@@ -105,6 +105,17 @@ test("an unspaced pipe is treated as part of an argument, not as a separator", (
   assert.deepEqual(auditInvocations([{ file: "package.json", text: piped }]).failures, []);
 });
 
+test("prepared hooks accept only a standalone date policy with a real fallback day", () => {
+  const script = "pm-changelog --release-version-from-package --include-empty";
+  for (const flag of [DATE_FLAG, "--date-fallback 2026-12-11", "--date-fallback=2026-12-11"]) {
+    assert.deepEqual(auditInvocations([{ file: "package.json", text: `${script} ${flag}` }]).failures, [], flag);
+  }
+  for (const flag of ["--date-from-version-extra", "--pm-arg=--date-from-version", "--date-fallback",
+    "--date-fallback=2026-02-29", "--date-fallback 2026-12-11-extra"]) {
+    assert.equal(auditInvocations([{ file: "package.json", text: `${script} ${flag}` }]).failures.length, 1, flag);
+  }
+});
+
 test("a mention of the flag on a non-invoking line cannot cover for an unflagged invocation", () => {
   const result = auditInvocations([{
     file: "package.json",

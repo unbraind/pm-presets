@@ -62,6 +62,23 @@ test('package changelog entry points retain dependency updates', () => {
   }
 });
 
+test('release hooks expose the pinned generator and certified reader to Daily Release', () => {
+  const { scripts } = JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> };
+  for (const name of ['changelog', 'changelog:full', 'changelog:check', 'changelog:check:release', 'release:notes']) {
+    assert.match(scripts[name], /^pm-changelog\s/u, name);
+    assert.match(scripts[name], /(?<!\S)--pm-bin[ \t]+node(?!\S)/u, name);
+    assert.match(scripts[name], /(?<!\S)--pm-arg=scripts\/changelog-item-reader\.ts(?!\S)/u, name);
+    assert.match(scripts[name],
+      /(?<!\S)--date-from-version(?!\S)|(?<!\S)--date-fallback(?:[ \t]+|=)\d{4}-\d{2}-\d{2}(?!\S)/u, name);
+  }
+  assert.doesNotMatch(scripts['changelog:check'], /(?<!\S)--no-pending-release(?!\S)/u);
+  assert.doesNotMatch(scripts['changelog:check:release'], /(?<!\S)--no-pending-release(?!\S)/u);
+  assert.match(scripts['changelog:check:history'], /^pm-changelog\s.*(?<!\S)--no-pending-release(?!\S)/u);
+  assert.match(scripts['changelog:check:local'], /changelog:check\s+\|\|\s+npm run --silent changelog:check:history/u);
+  assert.match(scripts['release:check'], /(?<!\S)npm run changelog:check:local(?!\S)/u);
+  assert.equal(Object.hasOwn(scripts, 'pm-changelog:package'), false);
+});
+
 test('package-owned approval and preparation inputs are preserved', () => {
   assert.deepEqual(caller.jobs.release.with, {
   "reconcile-only": "${{ (github.event_name == 'schedule' && github.event.schedule == '41 * * * *') || inputs.retire-unpublished == true }}",

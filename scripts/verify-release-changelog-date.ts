@@ -3,12 +3,9 @@
  * version rather than from the clock, and that every generator invocation in
  * this package asks for that.
  *
- * Why this exists separately from `npm run changelog:check`: that script only
- * exercises the `package.json` invocation. `.github/workflows/release.yml`
- * calls the generator directly. If either side lost `--date-from-version` the
- * two would disagree during a release -- one heading derived from the clock,
- * the other from the version -- and the release would fail on the divergence
- * rather than on the stale date the flag exists to remove.
+ * Daily Release may pin the planned heading to the expected merge day
+ * during re-prepare. All versioned invocations need either that explicit
+ * fallback or the ordinary version-derived date.
  *
  * The analysis is separated from the I/O so the rules below are executed by the
  * test suite against fixtures rather than only against this repository, which
@@ -32,6 +29,19 @@ export const VERSION_INPUTS = ["--release-version-from-package", "--release-vers
 
 /** The flag under audit: it makes the no-tag heading version-derived. */
 export const DATE_FLAG = "--date-from-version";
+
+/** Match distinct generator options without accepting a longer flag or option value. */
+const DATE_FROM_VERSION_OPTION = /(?<!\S)--date-from-version(?!\S)/;
+const DATE_FALLBACK_OPTION = /(?<!\S)--date-fallback(?:[ \t]+|=)(\d{4}-\d{2}-\d{2})(?!\S)/;
+
+/** Match the exact policy forms written by the checked-in and prepared manifests. */
+function hasDatePolicy(command: string): boolean {
+  if (DATE_FROM_VERSION_OPTION.test(command)) return true;
+  const day = DATE_FALLBACK_OPTION.exec(command)?.[1];
+  if (!day) return false;
+  const date = new Date(day);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day;
+}
 
 /** One generator invocation found in a tracked file. */
 export interface Invocation {
@@ -191,10 +201,10 @@ export function auditInvocations(sources: SourceFile[]): VerifierResult {
   for (const invocation of invocations) {
     const tally = counted.get(invocation.file) ?? { total: 0, unflagged: 0 };
     tally.total += 1;
-    if (!invocation.command.includes(DATE_FLAG)) {
+    if (!hasDatePolicy(invocation.command)) {
       tally.unflagged += 1;
       failures.push(
-        `${invocation.file}: a generator invocation carries a version input but not ${DATE_FLAG}: `
+        `${invocation.file}: a generator invocation carries a version input but not ${DATE_FLAG} or a valid --date-fallback: `
         + invocation.command.trim().slice(0, 160),
       );
     }
@@ -206,7 +216,7 @@ export function auditInvocations(sources: SourceFile[]): VerifierResult {
   const notes: string[] = [];
   for (const [file, tally] of counted) {
     if (tally.unflagged > 0) continue;
-    notes.push(`ok - ${file}: ${tally.total} generator invocation(s), each carrying ${DATE_FLAG}`);
+    notes.push(`ok - ${file}: ${tally.total} generator invocation(s), each carrying ${DATE_FLAG} or a valid --date-fallback`);
   }
   return { failures, notes };
 }
