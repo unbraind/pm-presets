@@ -2,12 +2,17 @@ id: pm-presets-shared-changelog-date
 title: Use pm-ops' shared changelog date verifier export
 description: Adopt the shared verifier after the direct-hook prerequisite in pm-vd12 and PR #280. Cover checked-in and already-pinned release hooks as in pm-linear#262.
 type: Chore
-status: open
+status: closed
 priority: 2
 tags[1]: "gh:unbraind/pm-presets#276"
 created_at: "2026-12-10T19:15:11.603Z"
-updated_at: "2026-12-11T10:59:01.473Z"
+updated_at: "2026-12-11T11:13:56.856Z"
+closed_at: "2026-12-11T11:13:56.846Z"
+completed_at: "2026-12-11T11:13:56.846Z"
 author: codex-sol
+resolution: Implemented and merged in #283 (37abf9b).
+expected_result: The change described by this item is on main.
+actual_result: "Merged in #283 as 37abf9b; checks successful at head df3e075: CodeQL, codeql, test (22), test (26), windows-prepare-lifecycle."
 comments[9]{created_at,author,text}:
   "2026-12-10T19:15:19.856Z",codex-sol,"Pre-edit baseline on pm-presets origin/main 60bb8cc (2026-12-10): pm-ops 2026.12.10 and pm-ops origin/main 3dbd88b (#421 and #428) both returned zero failures and audited 12 package.json generator invocations. Published pm-ops passed the 2026.1.2 heading probe and undated control. The main build passed those and the same-day 2026.1.2-2 probe and undated control. The direct-hook prerequisite pm-vd12 explicitly leaves this migration separate."
   "2026-12-10T19:17:27.754Z",codex-sol,"Pinned pm-ops exactly to 2026.12.10. A structural lockfile comparison found only the root pm-ops pin and its node_modules package entry changed. No bun.lock is tracked. Replaced the vendored verifier with the shared export behind the existing isMainInvocation helper and kept the release workflow ref unchanged. Copied the pm-linear two-state selector and confirmed its in-memory replay matches the installed pm-ops 2026.12.10 date rewriter for changelog:full, changelog:check, and release:notes."
@@ -27,4 +32,5 @@ tests[1]{command,scope,timeout_seconds,pm_context_mode,provenance{author,created
   node --test --test-concurrency=2 tests/verify-release-changelog-date.test.ts,project,120,tracker,codex-sol,"2026-12-10T19:17:23.769Z",local_mutation,chore/adopt-pm-ops-changelog-date-export
 docs[1]{path,scope}:
   docs/ci-tiers.md,project
+close_reason: "Delivered by #283 \"Use pm-ops' shared changelog date verifier instead of the vendored copy\" (merged as 37abf9b). Checks successful at the PR head df3e075: CodeQL, codeql, test (22), test (26), windows-prepare-lifecycle."
 body: ""
