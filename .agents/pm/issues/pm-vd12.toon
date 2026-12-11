@@ -2,12 +2,17 @@ id: pm-vd12
 title: Release hooks call pm-changelog directly (#276)
 description: Expose direct generator calls to Daily Release while preserving the package-owned tracker reader and changelog checks. The shared date verifier migration remains separate.
 type: Issue
-status: open
+status: closed
 priority: 2
 tags[1]: "gh:unbraind/pm-presets#276"
 created_at: "2026-12-10T16:59:44.839Z"
-updated_at: "2026-12-10T18:35:18.684Z"
+updated_at: "2026-12-10T18:49:11.344Z"
+closed_at: "2026-12-10T18:49:11.325Z"
+completed_at: "2026-12-10T18:49:11.325Z"
 author: codex-sol
+resolution: Implemented and merged in #280 (60bb8cc).
+expected_result: The change described by this item is on main.
+actual_result: "Merged in #280 as 60bb8cc; checks successful at head 009c135: CodeQL, codeql, test (22), test (26), windows-prepare-lifecycle."
 comments[13]{created_at,author,text}:
   "2026-12-10T17:00:15.925Z",codex-sol,"Confirmed #279 merged at 16:12Z and run 48595057107 failed in Prepare npm changelog hooks. The wrapper was introduced by #254 to exclude current upstream-tagged rows before historical replay. The older checker from #203 accepts canonical closeout history as well as a prepared release and preserves strict publication verification."
   "2026-12-10T17:05:31.570Z",codex-sol,"The v2026.12.06 parser accepts the direct generator and refused the original manifest with release_hook_unsupported_construct. Its continuation policy also refuses --no-pending-release on a versioned release hook, so historical-only checking remains a separate CI and release:check fallback. Publication and the shared preparer use the direct prepared projection."
@@ -44,4 +49,5 @@ tests[3]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
   "bun run release:check",project,codex-sol,"2026-12-10T17:05:55.224Z",local_mutation,fix/direct-changelog-hooks
 docs[1]{path,scope}:
   docs/closeout-attribution.md,project
+close_reason: "Delivered by #280 \"Call pm-changelog directly from the release hooks so Daily Release accepts them (#276)\" (merged as 60bb8cc). Checks successful at the PR head 009c135: CodeQL, codeql, test (22), test (26), windows-prepare-lifecycle."
 body: ""

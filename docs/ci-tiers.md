@@ -18,12 +18,17 @@ Windows after 15 minutes. CodeQL is optional, with a 30-minute timeout.
 | Production dependency audit, npm pack dry-run | — | npm release gate | — | npm + Bun release gates |
 | Closeout attribution verification | via tests | npm release gate | — | npm + Bun release gates |
 | Changelog consistency | — | npm release gate | all three required checks | npm + Bun release gates |
-| Publish attestation and version-derived changelog date | via verifier tests | npm release gate | — | npm + Bun release gates |
+| Publish attestation and changelog release date policy | via verifier tests | npm release gate | — | npm + Bun release gates |
 | Packed CLI/SDK acceptance, Node and Bun, JSON and TOON | embedded tests | embedded tests | — | embedded in both gates |
 | Bun graph install and bunx host CLI smoke | — | yes | — | yes |
 | Original simulation-release-gates npm/Bun checks | — | npm once | — | both gates on both Node versions |
 | Windows prepare lifecycle, cmd parser, closeout launcher and behavioral revert | separate Windows quick check | separate Windows quick check | cheap checks only | retained in PR tier |
 | CodeQL | separate workflow for matching paths | separate workflow for matching paths | ignored paths skip scan | main matching paths; weekly Monday 05:29 UTC |
+
+The `npm run verify:release-changelog-date` launcher uses the shared
+`pm-ops/release-changelog-date` verifier. It checks both version-derived
+dates and the explicit ISO fallback days that Daily Release pins when
+re-preparing a release.
 
 Docs/tracker-only means all changed paths match `.agents/pm/**`, `*.md`,
 `docs/**`, `CHANGELOG.md` or `LICENSE`. As in the pilot, executable tracker
