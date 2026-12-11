@@ -1,7 +1,7 @@
 /** Verify this repository's launcher without duplicating the pm-ops suite. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -10,6 +10,7 @@ import { main as sharedMain, verify as sharedVerify } from "pm-ops/release-chang
 import { main, verify } from "../scripts/verify-release-changelog-date.ts";
 import { createEmptyToolConfig } from "../scripts/empty-tool-config.ts";
 import { stripToolEnv } from "../scripts/tool-env.ts";
+import { spawnCloseoutTool } from "./fixtures/closeout-spawn.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const today = new Date().toISOString().slice(0, 10);
@@ -27,6 +28,8 @@ test("the launcher passes on this checkout as-is", () => {
 });
 
 const fixtureDay = "2026-01-03";
+const preparedDay = "2026-01-04";
+const releaseHooks = new Set(["changelog:full", "changelog:check", "release:notes"]);
 const dateFromVersion = /(?<!\S)--date-from-version(?!\S)/gu;
 const pinnedDay = /(?<!\S)--date-fallback(?:[ \t]+|=)\d{4}-\d{2}-\d{2}(?!\S)/u;
 
@@ -46,8 +49,8 @@ function pinChangelogHooks(scripts: Readonly<Record<string, string>>, day: strin
   return pinned;
 }
 
-test("hook selection preserves already-pinned release hooks", () => {
-  const { scripts } = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { scripts: Record<string, string> };
+/** Replay the date rewrite that Daily Release applies to the direct generator hooks. */
+function prepareChangelogHooks(scripts: Readonly<Record<string, string>>): Record<string, string> {
   // Daily Release selects these default hooks, then replaces each date policy
   // with a literal fallback day. In this repository the operands are in the
   // hook text itself, so the same replacement can be replayed in memory.
@@ -55,11 +58,15 @@ test("hook selection preserves already-pinned release hooks", () => {
   // https://github.com/unbraind/pm-ops/blob/v2026.12.10/.github/workflows/daily-release.yml#L781-L795
   // https://github.com/unbraind/pm-ops/blob/v2026.12.10/scripts/prepare-release-changelog.ts#L17-L32
   // https://github.com/unbraind/pm-ops/blob/v2026.12.10/release-changelog-options.ts#L1990-L1992
-  const releaseHooks = new Set(["changelog:full", "changelog:check", "release:notes"]);
-  const releasePin = "--date-fallback 2026-01-04";
   const dateOption = /(?<!\S)--date-(?:from-version|fallback(?:[ \t]+|=)\d{4}-\d{2}-\d{2})(?!\S)/gu;
-  const prepared = Object.fromEntries(Object.entries(scripts).map(([name, script]) =>
-    [name, releaseHooks.has(name) ? script.replace(dateOption, releasePin) : script]));
+  return Object.fromEntries(Object.entries(scripts).map(([name, script]) =>
+    [name, releaseHooks.has(name) ? script.replace(dateOption, "--date-fallback " + preparedDay) : script]));
+}
+
+test("hook selection preserves already-pinned release hooks", () => {
+  const { scripts } = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { scripts: Record<string, string> };
+  const prepared = prepareChangelogHooks(scripts);
+  const releasePin = "--date-fallback " + preparedDay;
   const releasePinned = Object.fromEntries(Object.entries(prepared).filter(([name, script]) =>
     releaseHooks.has(name) && script.includes(releasePin)));
   assert.ok(Object.keys(releasePinned).length > 0, "the release preparation replay must pin at least one hook");
@@ -69,11 +76,11 @@ test("hook selection preserves already-pinned release hooks", () => {
     "prepared hooks must stay selected and keep the release day");
 });
 
-test("the launcher accepts changelog hooks pinned by release preparation", async (t) => {
+test("accepted prepared hooks render the pinned release heading", async (t) => {
   const fixture = mkdtempSync(join(tmpdir(), "pm-presets-pinned-changelog-"));
   t.after(() => rmSync(fixture, { recursive: true, force: true }));
   const { scripts } = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { scripts: Record<string, string> };
-  const pinned = pinChangelogHooks(scripts, fixtureDay);
+  const pinned = pinChangelogHooks(prepareChangelogHooks(scripts), fixtureDay);
   writeFileSync(join(fixture, "package.json"), JSON.stringify({ version: "2026.1.2", scripts: pinned }, null, 2));
   symlinkSync(join(root, "node_modules"), join(fixture, "node_modules"), "junction");
 
@@ -112,4 +119,16 @@ test("the launcher accepts changelog hooks pinned by release preparation", async
   // The audit reports a count, not names. This fixture has one invocation per hook.
   const expectedAudit = `ok - package.json: ${Object.keys(pinned).length} generator invocation(s),`;
   assert.ok(notes.some((note) => note.startsWith(expectedAudit)), notes.join("\n"));
+
+  // The verifier's own probes do not execute the prepared hook. Run it with
+  // the package's tracker reader and check its actual version heading.
+  const reader = "scripts/changelog-item-reader.ts";
+  mkdirSync(join(fixture, "scripts"));
+  copyFileSync(join(root, reader), join(fixture, reader));
+  const rendered = spawnCloseoutTool("npm", ["run", "--silent", "changelog:full"], {
+    cwd: fixture, env: isolated, encoding: "utf8", timeout: 30_000,
+  });
+  assert.equal(rendered.status, 0, rendered.error?.message ?? rendered.stderr);
+  const markdown = readFileSync(join(fixture, "CHANGELOG.md"), "utf8");
+  assert.equal(markdown.split(/\r?\n/u).find((line) => line.startsWith("## 2026.1.2")), "## 2026.1.2 - " + preparedDay);
 });
