@@ -62,7 +62,7 @@
     "duplication": "node scripts/duplication-gate.ts",
     "verify:closeout-attribution": "node scripts/verify-closeout-attribution.ts",
     "closeout:check": "npm run verify:closeout-attribution && npm run changelog:full -- --no-pending-release",
-    "changelog:check:release": "pm-changelog --pm-bin node --pm-arg=scripts/changelog-item-reader.ts --pm-arg=--pm-path=.agents/pm --dependency-updates --mode replace --output CHANGELOG.md --all-release-tags --release-version-from-package --date-from-version --item-url-base https://github.com/unbraind/pm-presets/blob/main/.agents/pm --respect-item-release --exclude-tag upstream --exclude-tag upstream:unresolved --check --pm-arg=--output-budget --pm-arg=unbounded --pm-arg=--output-limit --pm-arg=unbounded --include-empty"
+    "changelog:check:release": "pm-changelog --pm-bin node --pm-arg=scripts/changelog-item-reader.ts --pm-arg=--pm-path=.agents/pm --dependency-updates --mode replace --output CHANGELOG.md --all-release-tags --release-version-from-package --date-from-version --item-url-base https://github.com/unbraind/pm-presets/blob/main/.agents/pm --respect-item-release --exclude-tag upstream --exclude-tag upstream:unresolved --check-pending --pm-arg=--output-budget --pm-arg=unbounded --pm-arg=--output-limit --pm-arg=unbounded --include-empty"
   },
   "peerDependencies": {
     "@unbrained/pm-cli": ">=2026.10.25"
@@ -71,11 +71,11 @@
     "@babel/eslint-parser": "8.1.5",
     "@babel/plugin-syntax-typescript": "8.1.5",
     "@types/node": "^26.2.0",
-    "@unbrained/pm-cli": "2026.11.30",
+    "@unbrained/pm-cli": "2026.12.12",
     "eslint": "10.16.0",
     "jscpd": "5.4.3",
-    "pm-changelog": "2026.11.27",
-    "pm-ops": "2026.12.11",
+    "pm-changelog": "2026.12.12",
+    "pm-ops": "2026.12.12",
     "typescript": "^7.0.2",
     "yaml": "2.9.1"
   },

@@ -22,6 +22,7 @@ jobs:
       issues: write
     uses: unbraind/pm-ops/.github/workflows/daily-release.yml@4243e953c03094b9ee2a50005901e3408caf0891 # v2026.12.06
     with:
+      changelog-check-script: changelog:check:release
       reconcile-only: ${{ (github.event_name == 'schedule' && github.event.schedule ==
         '41 * * * *') || inputs.retire-unpublished == true }}
       retire-unpublished: ${{ github.event_name == 'workflow_dispatch' &&

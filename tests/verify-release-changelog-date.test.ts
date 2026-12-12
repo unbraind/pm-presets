@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import test from "node:test";
 import { PmClient } from "@unbrained/pm-cli/sdk";
 import { main as sharedMain, verify as sharedVerify } from "pm-ops/release-changelog-date";
+import { parse } from "yaml";
 import { main, verify } from "../scripts/verify-release-changelog-date.ts";
 import { createEmptyToolConfig } from "../scripts/empty-tool-config.ts";
 import { stripToolEnv } from "../scripts/tool-env.ts";
@@ -29,7 +30,13 @@ test("the launcher passes on this checkout as-is", () => {
 
 const fixtureDay = "2026-01-03";
 const preparedDay = "2026-01-04";
-const releaseHooks = new Set(["changelog:full", "changelog:check", "release:notes"]);
+const caller = parse(readFileSync(join(root, ".github/workflows/release.yml"), "utf8")) as {
+  jobs: { release: { with: Record<string, string> } };
+};
+const inputs = caller.jobs.release.with;
+const changelogScript = inputs["changelog-script"] ?? "changelog:full";
+const changelogCheckScript = inputs["changelog-check-script"] ?? "changelog:check";
+const releaseHooks = [changelogScript, changelogCheckScript, inputs["notes-script"] ?? "release:notes"];
 const dateFromVersion = /(?<!\S)--date-from-version(?!\S)/gu;
 const pinnedDay = /(?<!\S)--date-fallback(?:[ \t]+|=)\d{4}-\d{2}-\d{2}(?!\S)/u;
 
@@ -51,7 +58,7 @@ function pinChangelogHooks(scripts: Readonly<Record<string, string>>, day: strin
 
 /** Replay the date rewrite that Daily Release applies to the direct generator hooks. */
 function prepareChangelogHooks(scripts: Readonly<Record<string, string>>): Record<string, string> {
-  // Daily Release selects these default hooks, then replaces each date policy
+  // Daily Release selects the caller's hooks, then replaces each date policy
   // with a literal fallback day. In this repository the operands are in the
   // hook text itself, so the same replacement can be replayed in memory.
   // https://github.com/unbraind/pm-ops/blob/v2026.12.10/.github/workflows/daily-release.yml#L61-L75
@@ -60,7 +67,7 @@ function prepareChangelogHooks(scripts: Readonly<Record<string, string>>): Recor
   // https://github.com/unbraind/pm-ops/blob/v2026.12.10/release-changelog-options.ts#L1990-L1992
   const dateOption = /(?<!\S)--date-(?:from-version|fallback(?:[ \t]+|=)\d{4}-\d{2}-\d{2})(?!\S)/gu;
   return Object.fromEntries(Object.entries(scripts).map(([name, script]) =>
-    [name, releaseHooks.has(name) ? script.replace(dateOption, "--date-fallback " + preparedDay) : script]));
+    [name, releaseHooks.includes(name) ? script.replace(dateOption, "--date-fallback " + preparedDay) : script]));
 }
 
 test("hook selection preserves already-pinned release hooks", () => {
@@ -68,8 +75,8 @@ test("hook selection preserves already-pinned release hooks", () => {
   const prepared = prepareChangelogHooks(scripts);
   const releasePin = "--date-fallback " + preparedDay;
   const releasePinned = Object.fromEntries(Object.entries(prepared).filter(([name, script]) =>
-    releaseHooks.has(name) && script.includes(releasePin)));
-  assert.ok(Object.keys(releasePinned).length > 0, "the release preparation replay must pin at least one hook");
+    releaseHooks.includes(name) && script.includes(releasePin)));
+  assert.deepEqual(Object.keys(releasePinned).sort(), [...releaseHooks].sort());
 
   const checkedIn = pinChangelogHooks(scripts, fixtureDay);
   assert.deepEqual(pinChangelogHooks(prepared, fixtureDay), { ...checkedIn, ...releasePinned },
@@ -120,15 +127,18 @@ test("accepted prepared hooks render the pinned release heading", async (t) => {
   const expectedAudit = `ok - package.json: ${Object.keys(pinned).length} generator invocation(s),`;
   assert.ok(notes.some((note) => note.startsWith(expectedAudit)), notes.join("\n"));
 
-  // The verifier's own probes do not execute the prepared hook. Run it with
-  // the package's tracker reader and check its actual version heading.
+  // Execute the prepared generator and checker with the package's tracker reader.
   const reader = "scripts/changelog-item-reader.ts";
   mkdirSync(join(fixture, "scripts"));
   copyFileSync(join(root, reader), join(fixture, reader));
-  const rendered = spawnCloseoutTool("npm", ["run", "--silent", "changelog:full"], {
+  const rendered = spawnCloseoutTool("npm", ["run", "--silent", changelogScript], {
     cwd: fixture, env: isolated, encoding: "utf8", timeout: 30_000,
   });
   assert.equal(rendered.status, 0, rendered.error?.message ?? rendered.stderr);
   const markdown = readFileSync(join(fixture, "CHANGELOG.md"), "utf8");
   assert.equal(markdown.split(/\r?\n/u).find((line) => line.startsWith("## 2026.1.2")), "## 2026.1.2 - " + preparedDay);
+  const checked = spawnCloseoutTool("npm", ["run", "--silent", changelogCheckScript], {
+    cwd: fixture, env: isolated, encoding: "utf8", timeout: 30_000,
+  });
+  assert.equal(checked.status, 0, checked.error?.message ?? checked.stderr);
 });

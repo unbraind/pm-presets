@@ -1,6 +1,6 @@
 /** Keep unresolved upstream work distinct from delivered adapter mitigations. */
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
@@ -53,7 +53,7 @@ test("tracker copies ignore excluded parent names while preserving persisted SDK
   }
 });
 
-test("the canonical upstream follow-up stays open and out of generated Fixed entries", async (t) => {
+test("the canonical upstream follow-up stays open and out of tracker-generated notes", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "preset-closeout-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const pmRoot = join(root, "tracker");
@@ -68,7 +68,18 @@ test("the canonical upstream follow-up stays open and out of generated Fixed ent
   assert.ok(!followup.resolution?.includes("Delivered by PR #170"));
   assert.ok(!generateChangelog({ items, version: "2026.11.5", date: "2026-11-05" }).includes(followup.title));
   const notes = readFileSync("CHANGELOG.md", "utf8");
-  assert.ok(!notes.includes(followup.title));
+  const sections = notes.split(/(?=^## )/m);
+  for (const [tag, version] of [["v2026.11.01", "2026.11.1"], ["v2026.12.10", "2026.12.10"], ["v2026.12.11", "2026.12.11"]]) {
+    const heading = `## ${version} - `;
+    const taggedNotes = execFileSync("git", ["show", `${tag}:CHANGELOG.md`], { encoding: "utf8" });
+    const published = taggedNotes.split(/(?=^## )/m).find((section) => section.startsWith(heading));
+    assert.ok(published, `${tag} must contain its published section`);
+    assert.equal(sections.find((section) => section.startsWith(heading)), published, `preserve the published bytes from ${tag}`);
+  }
+  for (const section of sections.filter((section) => !section.startsWith("## 2026.11.1 - "))) {
+    assert.ok(!section.includes(followup.title) && !section.includes(followup.id),
+      `exclude the upstream follow-up from ${section.split("\n", 1)[0]}`);
+  }
   const adapter = items.find(({ id }) => id === "pm-qz1k");
   assert.ok(adapter);
   assert.equal(adapter.status, "closed");

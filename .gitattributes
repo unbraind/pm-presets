@@ -1,4 +1,4 @@
-# The changelog generator compares exact bytes; Windows checkouts must keep LF.
+# Keep canonical published changelog bytes consistent across platforms.
 CHANGELOG.md text eol=lf
 
 # pm-cli:merge-drivers:v2:start
