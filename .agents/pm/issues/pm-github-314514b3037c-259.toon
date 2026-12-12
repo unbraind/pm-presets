@@ -1,0 +1,27 @@
+id: pm-github-314514b3037c-259
+title: Verify host create template option fidelity at runtime handoff
+description: "GH issue #259: https://github.com/unbraind/pm-presets/issues/259 · author @unbraind · state reason completed · created 2026-12-01T05:54:43Z · updated 2026-12-08T17:40:46Z"
+type: Issue
+status: closed
+priority: 2
+tags[2]: "gh:unbraind/pm-presets#259","github_author:unbraind"
+created_at: "2026-12-01T05:54:43Z"
+updated_at: "2026-12-11T20:47:56.887Z"
+closed_at: "2026-12-08T17:40:46Z"
+completed_at: "2026-12-08T17:40:46Z"
+author: pm-github
+release: v2026.12.09
+dependencies[1]{id,kind,created_at,author,source_kind,author_source}:
+  pm-mi5g,related,"2026-12-11T20:47:56.874Z",pm-github,"cli:update:dep",detected
+close_reason: "Closed on GitHub as completed on 2026-12-08T17:40:46Z; closing PR https://github.com/unbraind/pm-presets/pull/271 (\"Verify host template create fidelity through the runtime handoff\")"
+github_close_reason: "Closed on GitHub as completed on 2026-12-08T17:40:46Z; closing PR https://github.com/unbraind/pm-presets/pull/271 (\"Verify host template create fidelity through the runtime handoff\")"
+github_closed_at: "2026-12-08T17:40:46Z"
+github_created_at: "2026-12-01T05:54:43Z"
+github_link_only: false
+github_number: 259
+github_release: v2026.12.09
+github_state: closed
+github_state_reason: completed
+github_updated_at: "2026-12-08T17:40:46Z"
+github_url: "https://github.com/unbraind/pm-presets/issues/259"
+body: "The host's `pm create --template` handoff has two additional option-copy boundaries after the active template handler returns. At the inspected host revision, the runtime result normalizer and the create-default merger both copy enumerable options into ordinary objects with indexed assignment. Their own-key fidelity needs to be established independently of the SDK parser and save-path repair tracked in #253.\n\n- Inspect and verify both host create boundaries. [Pinned host create source](https://github.com/unbraind/pm-cli/blob/ceef6ca8563465db20c79d42b070279ace3fc8c8/src/sdk/lifecycle/create.ts#L1381-L1485)\n- On a non-Git tracker, verify that supported own template options retain their values from the handler response through real CLI create, with explicit option and unset precedence preserved. Unsupported projections should produce the expected refusal.\n- Attach the host revision, installed versions, and CLI JSON and TOON regression results to the canonical evidence. [Canonical host follow-up](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-7km8.toon)\n\nThis follows the host runtime separately from the preset adapter. The existing preset guards stay active while the host evidence is pending."

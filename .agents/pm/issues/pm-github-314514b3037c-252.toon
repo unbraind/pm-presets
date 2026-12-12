@@ -1,13 +1,16 @@
 id: pm-github-314514b3037c-252
 title: Daily gated issue sync is failing
-description: "GH issue #252: https://github.com/unbraind/pm-presets/issues/252 · author @github-actions[bot] · state reason completed · created 2026-11-29T13:22:56Z · updated 2026-11-30T15:24:13Z"
+description: "GH issue #252: https://github.com/unbraind/pm-presets/issues/252 · author @github-actions[bot] · state reason completed · created 2026-11-29T13:22:56Z · updated 2026-12-10T19:42:58Z"
 type: Issue
-status: open
+status: closed
 priority: 2
 tags[2]: "gh:unbraind/pm-presets#252","github_author:github-actions[bot]"
 created_at: "2026-11-29T13:22:56Z"
-updated_at: "2026-11-30T21:23:12.947Z"
+updated_at: "2026-12-11T20:47:55.921Z"
+closed_at: "2026-12-10T19:42:58Z"
+completed_at: "2026-12-10T19:42:58Z"
 author: pm-github
+release: v2026.12.10
 comments[16]{created_at,author,text}:
   "2026-11-30T15:57:06.571Z",codex-agent,"Started from the existing gated importer item proposed in PR #219, preserving its original history. Run 46266758171 passed the import, changelog and health gates, committed and pushed 8669d45, then hit a GitHub GraphQL HTTP 504 in reusable workflow publication. Scheduled run 46448965001 succeeded with the same reusable workflow pin, updated PR #219, and the failure-alert job closed GitHub issue #252. Investigating the timeout recovery path in pm-github."
   "2026-11-30T15:58:38.868Z",codex-agent,"Reproduction: replayed the exact pinned publication step with a real local Git commit and lease-protected push plus a scripted gh. A lookup 504 and an edit 504 each exited 1 after the push and omitted both handoff outputs. A healthy rerun updated the owned PR, skipped the fork candidate, and set both outputs. The first-lookup 504 reproduced on the latest pm-github release and main. The production log does not identify whether lookup or edit received the 504."
@@ -56,14 +59,15 @@ docs[5]{path,scope,note}:
   "https://github.com/unbraind/pm-presets/actions/runs/46266758171/job/141358347881",project,Failed publication run
   "https://github.com/unbraind/pm-presets/actions/runs/46448965001/job/141953922622",project,Successful scheduled recovery
   "https://github.com/unbraind/pm-presets/issues/252",project,Source issue lifecycle
-github_close_reason: "Closed on GitHub as completed on 2026-11-30T15:24:13Z"
-github_closed_at: "2026-11-30T15:24:13Z"
+close_reason: "Closed on GitHub as completed on 2026-12-10T19:42:58Z"
+github_close_reason: "Closed on GitHub as completed on 2026-12-10T19:42:58Z"
+github_closed_at: "2026-12-10T19:42:58Z"
 github_created_at: "2026-11-29T13:22:56Z"
 github_link_only: false
 github_number: 252
-github_release: ""
+github_release: v2026.12.10
 github_state: closed
 github_state_reason: completed
-github_updated_at: "2026-11-30T15:24:13Z"
+github_updated_at: "2026-12-10T19:42:58Z"
 github_url: "https://github.com/unbraind/pm-presets/issues/252"
-body: "Failing step: Commit gated sync changes and open review PR\nRun URL: https://github.com/unbraind/pm-presets/actions/runs/46266758171/attempts/1\nRules: none\n\n\n---\n\n### GitHub comments (1)\n\n> **@coderabbitai[bot]** (2026-11-29T13:23:16Z)\n>\n> <!-- coderabbit-ai-generated:v1 -->\n> \n> <!-- This is an auto-generated issue plan by CodeRabbit -->\n> <details>\n> <summary>🔗 Related PRs</summary>\n> <dl>\n> <dd>\n> <br>\n> \n> unbraind/pm-presets#243 - Pin pm-github 2026.11.25 so the gated sync works with the installed pm CLI again [merged]\n> </dd>\n> </dl>\n> </details>\n> \n> ---\n> <details>\n> <summary>📝 Issue Planner</summary>\n> <dl>\n> <dd>\n> <br>\n> \n> <sub>Check the box below or use the `@coderabbitai plan` command to generate an implementation plan and prompts that you can use with your favorite coding assistant.</sub>\n> \n> - [ ] <!-- {\"checkboxId\":\"8d4f2b9c-3e1a-4f7c-a9b2-d5e8f1c4a7b9\"} --> Create Plan\n> </dd>\n> </dl>\n> </details>\n> \n> \n> ---\n> <details>\n> <summary> 🧪 Issue enrichment is currently in open beta.</summary>\n> <dl>\n> <dd>\n> <br>\n> \n> \n> You can configure auto-planning by selecting labels in the issue_enrichment configuration.\n> \n> To disable automatic issue enrichment, add the following to your `.coderabbit.yaml`:\n> ```yaml\n> issue_enrichment:\n>   auto_enrich:\n>     enabled: false\n> ```\n> </dd>\n> </dl>\n> </details>\n> \n> 💬 Have feedback or questions? Drop into our [discord](https://discord.gg/coderabbit)!"
+body: "<!-- pm-github-sync-status -->\n\npm CLI 2026.11.30 is newer than the newest host this pm-github release was tested with (2026.11.22); continuing. If the apply step fails, move the workflow pin to a newer pm-github release.\n\nFailing step: Check caller changelog policy\nRun URL: https://github.com/unbraind/pm-presets/actions/runs/48366950059/attempts/1\nRules: none\n\n\n---\n\n### GitHub comments (1)\n\n> **@coderabbitai[bot]** (2026-11-29T13:23:16Z)\n>\n> <!-- coderabbit-ai-generated:v1 -->\n> \n> <!-- This is an auto-generated issue plan by CodeRabbit -->\n> <details>\n> <summary>🔗 Related PRs</summary>\n> <dl>\n> <dd>\n> <br>\n> \n> unbraind/pm-presets#243 - Pin pm-github 2026.11.25 so the gated sync works with the installed pm CLI again [merged]\n> unbraind/pm-presets#218 - Close delivered items and return idle in-progress items to open (2026-11-14 sweep) [merged]\n> unbraind/pm-presets#223 - ci: finish reusable release caller cleanup [closed]\n> </dd>\n> </dl>\n> </details>\n> \n> ---\n> <details>\n> <summary>📝 Issue Planner</summary>\n> <dl>\n> <dd>\n> <br>\n> \n> <sub>Check the box below or use the `@coderabbitai plan` command to generate an implementation plan and prompts that you can use with your favorite coding assistant.</sub>\n> \n> - [ ] <!-- {\"checkboxId\":\"8d4f2b9c-3e1a-4f7c-a9b2-d5e8f1c4a7b9\"} --> Create Plan\n> </dd>\n> </dl>\n> </details>\n> \n> \n> ---\n> <details>\n> <summary> 🧪 Issue enrichment is currently in open beta.</summary>\n> <dl>\n> <dd>\n> <br>\n> \n> \n> You can configure auto-planning by selecting labels in the issue_enrichment configuration.\n> \n> To disable automatic issue enrichment, add the following to your `.coderabbit.yaml`:\n> ```yaml\n> issue_enrichment:\n>   auto_enrich:\n>     enabled: false\n> ```\n> </dd>\n> </dl>\n> </details>\n> \n> 💬 Have feedback or questions? Drop into our [discord](https://discord.gg/coderabbit)!"

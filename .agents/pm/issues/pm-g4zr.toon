@@ -2,13 +2,16 @@ id: pm-g4zr
 title: Adopt the canonical fleet ESLint and duplication gates
 description: Wire in both pm-ops gates and remove existing findings without changing public behavior. The broader quality posture is tracked by pm-915f.
 type: Issue
-status: open
+status: closed
 priority: 2
 tags[1]: "gh:unbraind/pm-presets#272"
 created_at: "2026-12-09T08:20:56.196Z"
-updated_at: "2026-12-09T08:48:23.803Z"
+updated_at: "2026-12-11T20:47:57.195Z"
+closed_at: "2026-12-09T09:24:15Z"
+completed_at: "2026-12-09T09:24:15Z"
 author: codex-agent
-comments[7]{created_at,author,text}:
+comments[8]{created_at,author,text}:
+  "2026-12-09T07:25:02Z","coderabbitai[bot]","<!-- coderabbit-ai-generated:v1 -->\n\n<!-- This is an auto-generated issue plan by CodeRabbit -->\n<details>\n<summary>🔗 Related PRs</summary>\n<dl>\n<dd>\n<br>\n\nunbraind/pm-presets#170 - Typed parameter binding manifests: declare preset parameters once, resolve across settings, templates and seeds [merged]\n</dd>\n</dl>\n</details>\n\n---\n<details>\n<summary>📝 Issue Planner</summary>\n<dl>\n<dd>\n<br>\n\n<sub>Check the box below or use the `@coderabbitai plan` command to generate an implementation plan and prompts that you can use with your favorite coding assistant.</sub>\n\n- [ ] <!-- {\"checkboxId\":\"8d4f2b9c-3e1a-4f7c-a9b2-d5e8f1c4a7b9\"} --> Create Plan\n</dd>\n</dl>\n</details>\n\n\n---\n<details>\n<summary> 🧪 Issue enrichment is currently in open beta.</summary>\n<dl>\n<dd>\n<br>\n\n\nYou can configure auto-planning by selecting labels in the issue_enrichment configuration.\n\nTo disable automatic issue enrichment, add the following to your `.coderabbit.yaml`:\n```yaml\nissue_enrichment:\n  auto_enrich:\n    enabled: false\n```\n</dd>\n</dl>\n</details>\n\n💬 Have feedback or questions? Drop into our [discord](https://discord.gg/coderabbit)!\n\n<!-- pm-github:comment:7543655535 -->"
   "2026-12-09T08:21:12.301Z",codex-agent,"Use the canonical launchers in the existing npm and Bun release gate, with a zero-percent duplication threshold and 50-token minimum. The existing pm-ops pin exports both gates, and its optional lint and duplication peers must be installed as dev dependencies. Measure the baseline under that policy before refactoring."
   "2026-12-09T08:21:39.580Z",codex-agent,"Baseline with canonical policy and launchers in place: ESLint reports 128 errors and no warnings. Duplication reports 141 clone pairs and 751 duplicated lines (3.8616%). No pm-ops version change is needed."
   "2026-12-09T08:35:00.555Z",codex-agent,"Both canonical gates now pass with zero findings. Existing TypeScript unused checks are preserved under typecheck. Shared source helpers consolidate strict diff dispatch, canonical object walks, seed binding admission, and template document construction. The suite keeps native SDK and packed consumer assertions."
@@ -122,6 +125,14 @@ tests[12]:
       source_ref: quality/lint-duplication-gates-272
 docs[1]{path,scope,note}:
   CHANGELOG.md,project,Generated release history and package change evidence
+github_close_reason: "Closed on GitHub as completed on 2026-12-09T09:24:15Z; closing PR https://github.com/unbraind/pm-presets/pull/273 (\"Adopt canonical ESLint and duplication gates\")"
+github_closed_at: "2026-12-09T09:24:15Z"
+github_created_at: "2026-12-09T07:24:44Z"
+github_link_only: false
 github_number: 272
+github_release: v2026.12.09
+github_state: closed
+github_state_reason: completed
+github_updated_at: "2026-12-09T09:24:15Z"
 github_url: "https://github.com/unbraind/pm-presets/issues/272"
 body: ""
