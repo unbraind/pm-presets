@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Toolchain 2026.12.12 (pm-changelog published-section immutability) fails two closeout tests ([pm-github-314514b3037c-288](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-288.toon))
+- Daily gated issue sync is failing ([pm-github-314514b3037c-252](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-252.toon))
+
+### Closed
+
+- Closed: Migrate to pm-ops/release-changelog-date: the exported verifier refuses the inline node --eval generator wrapper ([pm-github-314514b3037c-276](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-276.toon))
+- Closed: Verify host create template option fidelity at runtime handoff ([pm-github-314514b3037c-259](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-259.toon))
+- Closed: Release timeout reports stale approval state after successful automatic approvals ([pm-github-314514b3037c-198](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-198.toon))
+- Closed: Node 22 main coverage gate fails at 99.95% despite 344 passing tests ([pm-github-314514b3037c-194](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-194.toon))
+- Closed: Closeout marks unresolved upstream template SDK defect as fixed by adapter mitigation ([pm-github-314514b3037c-184](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-184.toon))
+- Closed: Secret parameter redaction misses JSON-escaped values in dry-run settings output ([pm-github-314514b3037c-173](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-173.toon))
+- Closed: Parameter defaults validate trimmed values but resolve raw whitespace ([pm-github-314514b3037c-171](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-171.toon))
+
 ## 2026.12.12 - 2026-12-12
 
 ### Fixed
