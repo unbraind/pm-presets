@@ -2,12 +2,18 @@ id: pm-presets-ci-v2
 title: Apply Fleet CI v2 quick PR and deep validation tiers
 description: "Companion pm-cli-website-dyhg. Preserve required checks while moving exhaustive validation to deep CI, use deterministic quick seeded prefixes, retain unchanged coverage thresholds and Windows platform contracts."
 type: Task
-status: in_progress
+status: closed
 priority: 2
 tags[4]: ci,"gh:unbraind/pm-presets#225","gh:unbraind/pm-presets#226",performance
 created_at: "2026-11-15T12:07:59.050Z"
-updated_at: "2026-11-16T07:41:28.109Z"
+updated_at: "2026-12-12T19:53:08.140Z"
+closed_at: "2026-12-12T19:53:08.114Z"
+completed_at: "2026-11-16T09:12:16.000Z"
 author: codex-sol
+release: v2026.11.15
+resolution: Implemented and merged in #225 and #226 (afcf8cb).
+expected_result: Apply the Fleet CI v2 quick PR and deep validation tiers.
+actual_result: "#225 and #226 applied the quick PR and deep validation tiers, which still run on main, and shipped in v2026.11.15."
 comments[16]{created_at,author,text}:
   "2026-11-15T12:08:01.577Z",codex-sol,"Oriented with context, CI/flaky searches and open items; no matching active CI tier task exists. Pilot pm-csv PR #258 reviewed. Required checks: test (22), test (26), windows-prepare-lifecycle. CodeQL is optional. Retain Windows parser/lifecycle contracts in quick CI and move duplicate simulation release gates into the full npm/Bun deep matrix. Release workflows and verifier scripts remain outside scope."
   "2026-11-15T12:11:29.073Z",codex-sol,"Latest successful main CI run 43679647905: created-to-completed test (22) 32m37s, test (26) 27m50s, simulation gates 27m37s, Windows 2m32s. Logs retrieved through the run archive because gh run view --log returned empty. Slowest full-depth packed test 154.33s, stack model 28.93s, parameter model 15.29s. Wave-1 PR #221 has one successful CI run and no failures. Quick prefixes cover seven property corpora without threshold changes; operational packed/lock/admission watchdogs scale by PM_TEST_TIME_SCALE. Packed acceptance runs artifacts under Bun but does not prove Bun package-manager/bunx installation; explicit graph-install and pinned bunx CLI smoke added."
@@ -106,4 +112,5 @@ tests[8]:
 docs[2]{path,scope}:
   docs/ci-tiers.md,project
   README.md,project
+close_reason: "Delivered by #225 and #226, released in v2026.11.15; closed late by the fleet in_progress sweep (pm-cli-website-46u4)."
 body: ""
