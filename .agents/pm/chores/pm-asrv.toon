@@ -2,14 +2,20 @@ id: pm-asrv
 title: Keep dependency bullets when a closed item covers a release window
 description: "Review-thread follow-up from the 2026-11-14 sweep PR rebase: the pinned pm-changelog generator renders the git-derived Dependencies section only for windows without closed tracker items, so evidenced closures covering a window replace its published dependency bullets. Consider opting the changelog generation into dependency-updates rendering so published dependency entries survive alongside item notes."
 type: Chore
-status: in_progress
+status: closed
 priority: 3
 tags[3]: changelog,"gh:unbraind/pm-presets#240",maintenance
 created_at: "2026-11-16T15:08:05.657Z"
-updated_at: "2026-11-23T22:46:39.330Z"
+updated_at: "2026-12-12T19:53:03.892Z"
+closed_at: "2026-12-12T19:53:03.866Z"
+completed_at: "2026-11-23T18:19:30.000Z"
 author: pi-glm
 estimated_minutes: 30
 acceptance_criteria: "A decision records whether changelog:full should render git-derived dependency bullets alongside item-covered windows; any script change regenerates and checks the changelog and passes release gates"
+release: v2026.11.23
+resolution: Implemented and merged in #240 (885dde7).
+expected_result: "Decide whether changelog:full renders git-derived dependency bullets alongside item-covered windows; regenerate and pass release gates."
+actual_result: "#240 kept dependency bullets when a closed item covers a release window, regenerated the changelog, passed the release gates and shipped in v2026.11.23."
 comments[12]{created_at,author,text}:
   "2026-11-16T15:21:51.587Z",codex-sol,"Verified the unresolved dependency-note review against published tag v2026.11.10: dependency PRs 206, 202, 201, 200 are present there. The configured changelog:full omits --dependency-updates; the pinned generator enriches item-covered windows only with that option. A persistent fix requires package-script or generator changes, outside the authorized tracker/changelog scope. Reused this follow-up; no review reply or resolution was sent."
   "2026-11-23T09:52:04.215Z",codex-agent,"Closure follow-up: changelog dependency updates. Verify against current main and the existing PR head before recording the result."
@@ -40,4 +46,5 @@ tests[5]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
 docs[2]{path,scope}:
   CHANGELOG.md,project
   README.md,project
+close_reason: "Delivered by #240, released in v2026.11.23; closed late by the fleet in_progress sweep (pm-cli-website-46u4)."
 body: ""
