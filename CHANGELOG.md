@@ -12,15 +12,10 @@
 
 - Use pm-ops' shared changelog date verifier export ([pm-presets-shared-changelog-date](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/chores/pm-presets-shared-changelog-date.toon))
 
-### Closed
-
-- Closed: Migrate to pm-ops/release-changelog-date: the exported verifier refuses the inline node --eval generator wrapper ([pm-github-314514b3037c-276](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-276.toon))
-
 ## 2026.12.10 - 2026-12-10
 
 ### Fixed
 
-- Daily gated issue sync is failing ([pm-github-314514b3037c-252](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-252.toon))
 - Release hooks call pm-changelog directly (\#276) ([pm-vd12](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-vd12.toon))
 
 ### Dependencies
@@ -31,9 +26,7 @@
 
 ## 2026.12.9 - 2026-12-09
 
-### Closed
-
-- Closed: Verify host create template option fidelity at runtime handoff ([pm-github-314514b3037c-259](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-259.toon))
+No changes.
 
 ## 2026.12.8 - 2026-12-08
 
@@ -55,28 +48,20 @@
 
 - Bump the pm-toolchain group with 3 updates ([#262](https://github.com/unbraind/pm-presets/pull/262))
 
-## 2026.11.30 - 2026-12-01
-
-### Closed
-
-- Closed: Closeout marks unresolved upstream template SDK defect as fixed by adapter mitigation ([pm-github-314514b3037c-184](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-184.toon))
+## 2026.11.30 - 2026-11-30
 
 ### Dependencies
 
 - Bump @types/node from 26.6.6 to 26.6.11 in the dependencies group ([#257](https://github.com/unbraind/pm-presets/pull/257))
 
-## 2026.11.26 - 2026-11-28
-
-### Closed
-
-- Closed: Release timeout reports stale approval state after successful automatic approvals ([pm-github-314514b3037c-198](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-198.toon))
+## 2026.11.26 - 2026-11-26
 
 ### Dependencies
 
 - Bump @unbrained/pm-cli from 2026.11.23 to 2026.11.24 in the pm-toolchain group ([#250](https://github.com/unbraind/pm-presets/pull/250))
 - Bump unbraind/pm-ops/.github/workflows/daily-release.yml from 2026.11.14 to 2026.11.22 ([#245](https://github.com/unbraind/pm-presets/pull/245))
 
-## 2026.11.23 - 2026-11-24
+## 2026.11.23 - 2026-11-23
 
 No changes.
 
@@ -90,7 +75,7 @@ No changes.
 
 - Bump @unbrained/pm-cli from 2026.11.13 to 2026.11.14 in the pm-toolchain group ([#231](https://github.com/unbraind/pm-presets/pull/231))
 
-## 2026.11.15 - 2026-11-17
+## 2026.11.15 - 2026-11-15
 
 ### Dependencies
 
@@ -120,15 +105,6 @@ No changes.
 
 ## 2026.11.10 - 2026-11-10
 
-### Fixed
-
-- Make diff coverage deterministic across supported Node runtimes ([pm-b86q](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-b86q.toon))
-- Certify saved typed-binding snapshot hardening against current main ([pm-xm9t](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-xm9t.toon))
-
-### Closed
-
-- Closed: Node 22 main coverage gate fails at 99.95% despite 344 passing tests ([pm-github-314514b3037c-194](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-194.toon))
-
 ### Dependencies
 
 - Bump the pm-toolchain group across 1 directory with 3 updates ([#206](https://github.com/unbraind/pm-presets/pull/206))
@@ -146,36 +122,21 @@ No changes.
 
 - Salvage sensitive legacy setting refusals and snapshot capture from the unmerged typed-binding review ([pm-yaji](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-yaji.toon))
 
-### Dependencies
-
-- Bump @unbrained/pm-cli ([#197](https://github.com/unbraind/pm-presets/pull/197))
-- Bump the pm-toolchain group with 3 updates ([#193](https://github.com/unbraind/pm-presets/pull/193))
-- Bump @types/node ([#190](https://github.com/unbraind/pm-presets/pull/190))
-- Bump the pm-toolchain group with 2 updates ([#189](https://github.com/unbraind/pm-presets/pull/189))
-
 ## 2026.11.1 - 2026-11-01
 
 ### Added
 
 - Typed parameter binding manifests: declare preset parameters once, resolve across settings, templates and seeds ([pm-qz1k](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/features/pm-qz1k.toon))
 
+### Fixed
+
+- Upstream template SDK loses own keys and inherits phantom builtin names ([pm-7km8](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-7km8.toon))
+
 ## 2026.10.30 - 2026-10-30
 
 ### Fixed
 
 - Resolve the host SDK through symlinked pm entry points ([pm-jzy6](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-jzy6.toon))
-
-### Closed
-
-- Closed: Secret parameter redaction misses JSON-escaped values in dry-run settings output ([pm-github-314514b3037c-173](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-173.toon))
-- Closed: Parameter defaults validate trimmed values but resolve raw whitespace ([pm-github-314514b3037c-171](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-171.toon))
-
-### Dependencies
-
-- Bump the pm-toolchain group across 1 directory with 3 updates ([#179](https://github.com/unbraind/pm-presets/pull/179))
-- Bump unbraind/pm-github/.github/workflows/pm-github-closeout.yml ([#178](https://github.com/unbraind/pm-presets/pull/178))
-- Bump the codeql-action group across 1 directory with 2 updates ([#176](https://github.com/unbraind/pm-presets/pull/176))
-- Bump unbraind/pm-github/.github/workflows/pm-github-sync.yml ([#177](https://github.com/unbraind/pm-presets/pull/177))
 
 ## 2026.10.29 - 2026-10-29
 
@@ -188,10 +149,6 @@ No changes.
 ### Other
 
 - Stop Hound from linting generated dist/ output ([pm-hound-generated-dist](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/chores/pm-hound-generated-dist.toon))
-
-### Dependencies
-
-- Bump the pm-toolchain group with 3 updates ([#166](https://github.com/unbraind/pm-presets/pull/166))
 
 ## 2026.10.27 - 2026-10-27
 
@@ -242,6 +199,7 @@ No changes.
 ### Fixed
 
 - Propagate the docstring gate entry guard fix ([pm-wqll](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-wqll.toon))
+- Fix release publish ordering before protected main push ([pm-g33z](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-g33z.toon))
 - The publish-attestation gate misses a publish routed through an unquoted shell variable ([pm-mzg9](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-mzg9.toon))
 - Preset apply bypasses workspace settings history and leaves strict health failing ([pm-1vx6](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-1vx6.toon))
 - Keep weekly toolchain bumps compatible with audited preset replacement and prepare behavior ([pm-0czt](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-0czt.toon))
@@ -251,17 +209,6 @@ No changes.
 ### Other
 
 - Certify pm-presets on PM CLI SDK 2026.9.28 and current published release helpers ([pm-weky](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/chores/pm-weky.toon))
-
-### Closed
-
-- Closed: Fix release publish ordering before protected main push ([pm-g33z](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-g33z.toon))
-
-### Dependencies
-
-- Bump the codeql-action group across 1 directory with 2 updates ([#149](https://github.com/unbraind/pm-presets/pull/149))
-- Bump unbraind/pm-github/.github/workflows/pm-github-sync.yml ([#152](https://github.com/unbraind/pm-presets/pull/152))
-- Bump unbraind/pm-github/.github/workflows/pm-github-closeout.yml ([#150](https://github.com/unbraind/pm-presets/pull/150))
-- Bump actions/setup-node from 7.0.0 to 7.1.0 ([#151](https://github.com/unbraind/pm-presets/pull/151))
 
 ## 2026.10.21 - 2026-10-21
 
@@ -307,10 +254,6 @@ No changes.
 
 - Keep weekly toolchain bumps compatible with audited preset replacement and prepare behavior ([pm-0czt](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-0czt.toon))
 
-### Dependencies
-
-- Bump the pm-toolchain group across 1 directory with 3 updates ([#126](https://github.com/unbraind/pm-presets/pull/126))
-
 ## 2026.10.7 - 2026-10-07
 
 ### Dependencies
@@ -328,12 +271,6 @@ No changes.
 ### Other
 
 - Auto-merge green Dependabot updates and group the pm toolchain into one daily PR ([pm-v1it](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/tasks/pm-v1it.toon))
-
-### Dependencies
-
-- Bump the codeql-action group across 1 directory with 2 updates ([#115](https://github.com/unbraind/pm-presets/pull/115))
-- Bump the dependencies group with 2 updates ([#119](https://github.com/unbraind/pm-presets/pull/119))
-- Bump @unbrained/pm-cli from 2026.9.30 to 2026.10.1 ([#111](https://github.com/unbraind/pm-presets/pull/111))
 
 ## 2026.10.4 - 2026-10-04
 
@@ -368,14 +305,6 @@ No changes.
 
 - Certify pm CLI 2026.9.17 ([pm-yffv](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/chores/pm-yffv.toon))
 
-### Dependencies
-
-- Bump pm-changelog from 2026.9.6 to 2026.9.13 ([#95](https://github.com/unbraind/pm-presets/pull/95))
-- Bump @types/node from 26.5.0 to 26.5.1 ([#96](https://github.com/unbraind/pm-presets/pull/96))
-- Bump @unbrained/pm-cli from 2026.9.12 to 2026.9.14 ([#97](https://github.com/unbraind/pm-presets/pull/97))
-- Bump pm-ops from 2026.9.11 to 2026.9.13 ([#98](https://github.com/unbraind/pm-presets/pull/98))
-- Bump the codeql-action group with 2 updates ([#99](https://github.com/unbraind/pm-presets/pull/99))
-
 ## 2026.9.13 - 2026-09-13
 
 ### Other
@@ -388,10 +317,6 @@ No changes.
 
 - Certify pm CLI 2026.9.10 and pick up the canonical auditor fixes the lockfile was holding back ([pm-1kos](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/chores/pm-1kos.toon))
 
-### Dependencies
-
-- Bump @types/node from 26.4.0 to 26.5.0 ([#89](https://github.com/unbraind/pm-presets/pull/89))
-
 ## 2026.9.9 - 2026-09-09
 
 ### Other
@@ -403,10 +328,6 @@ No changes.
 ### Security
 
 - Consume the canonical attestation gate instead of carrying a copy of it ([pm-y0j0](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/chores/pm-y0j0.toon))
-
-### Dependencies
-
-- Bump @unbrained/pm-cli from 2026.8.27 to 2026.8.31 ([#80](https://github.com/unbraind/pm-presets/pull/80))
 
 ## 2026.9.4 - 2026-09-04
 
@@ -422,16 +343,11 @@ No changes.
 - This repository has never produced a static analysis, because it runs no CodeQL workflow ([pm-q9vo](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-q9vo.toon))
 - Group codeql-action bumps into one pull request to end the split-PR deadlock ([pm-jg3f](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-jg3f.toon))
 
-### Dependencies
-
-- Bump @types/node from 26.2.0 to 26.4.0 ([#77](https://github.com/unbraind/pm-presets/pull/77))
-- Bump @unbrained/pm-cli from 2026.8.24 to 2026.8.27 ([#78](https://github.com/unbraind/pm-presets/pull/78))
-
 ## 2026.8.31 - 2026-08-31
 
-### Closed
+### Fixed
 
-- Closed: The release changelog remained Unreleased after the release tag was created ([pm-70um](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-70um.toon))
+- The release changelog remained Unreleased after the release tag was created ([pm-70um](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-70um.toon))
 
 ## 2026.8.29 - 2026-08-29
 
@@ -448,20 +364,13 @@ No changes.
 
 - changelog scripts read the pm workspace with default budgets instead of canonical complete reads ([pm-4wc5](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-4wc5.toon))
 
+### Security
+
+- The identity gate deadlocks the one remediation its own failure message prescribes ([pm-dc4q](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-dc4q.toon))
+
 ### Other
 
 - Relocate the preset catalog out of manifest.json and guard the closed manifest vocabulary ([pm-3e1u](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/chores/pm-3e1u.toon))
-
-### Closed
-
-- Closed: The identity gate deadlocks the one remediation its own failure message prescribes ([pm-dc4q](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-dc4q.toon))
-
-### Dependencies
-
-- Bump @unbrained/pm-cli from 2026.8.22 to 2026.8.24
-- Bump pm-changelog from 2026.8.7 to 2026.8.17 ([#59](https://github.com/unbraind/pm-presets/pull/59))
-- Bump @unbrained/pm-cli from 2026.8.15 to 2026.8.17 ([#58](https://github.com/unbraind/pm-presets/pull/58))
-- Bump pm-ops from 2026.8.10 to 2026.8.17 ([#57](https://github.com/unbraind/pm-presets/pull/57))
 
 ## 2026.8.17 - 2026-08-17
 
@@ -474,10 +383,6 @@ No changes.
 ### Fixed
 
 - A Dependabot bump to pm-cli 2026.8.10 turned the tracker's own history into a CI failure ([pm-q6jk](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-q6jk.toon))
-
-### Dependencies
-
-- Bump pm-ops from 2026.8.8 to 2026.8.10 ([#52](https://github.com/unbraind/pm-presets/pull/52))
 
 ## 2026.8.10 - 2026-08-10
 
@@ -539,10 +444,6 @@ No changes.
 
 ## 2026.7.27 - 2026-07-27
 
-### Fixed
-
-- presets commands redeclared host-owned --json global, failing registration on pm-cli 2026.7.27 ([pm-i03k](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-i03k.toon))
-
 ### Other
 
 - Type the flag tables and preset dispatch against real SDK contracts ([pm-y7s6](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/chores/pm-y7s6.toon))
@@ -552,7 +453,6 @@ No changes.
 
 ### Other
 
-- Adopt --respect-item-release in changelog scripts and bump pm-changelog to 2026.7.24 ([pm-yg8d](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/chores/pm-yg8d.toon))
 - Enable governance duplicate-detection advisory mode and adopt pm-cli 2026.7.25 ([pm-ra66](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/chores/pm-ra66.toon))
 
 ## 2026.7.25 - 2026-07-25
@@ -568,13 +468,13 @@ No changes.
 
 ## 2026.7.23 - 2026-07-23
 
+### Fixed
+
+- Recommend pm merge reconcile (2026.7.22) over raw history-repair in Multi-agent merge safety docs ([pm-jau2](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-jau2.toon))
+
 ### Other
 
 - Adopt pm field-aware merge driver for multi-agent branch-merge safety ([pm-8mdk](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/chores/pm-8mdk.toon))
-
-### Closed
-
-- Closed: Recommend pm merge reconcile (2026.7.22) over raw history-repair in Multi-agent merge safety docs ([pm-jau2](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-jau2.toon))
 
 ## 2026.7.22 - 2026-07-22
 
@@ -607,7 +507,6 @@ No changes.
 
 ### Other
 
-- Production hardening and consolidated-preset governance pass 2026-07-09 ([pm-0y8x](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/tasks/pm-0y8x.toon))
 - SDK 2026.7.10 alignment and production readiness pass ([pm-fw94](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/tasks/pm-fw94.toon))
 
 ## 2026.7.10 - 2026-07-10
@@ -637,7 +536,6 @@ No changes.
 
 ### Other
 
-- Full-cycle hardening wave: pm-presets ([pm-mpyn](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/tasks/pm-mpyn.toon))
 - Daily Release publish step runs prepublishOnly post-tag: align npm publish with --ignore-scripts ([pm-is8q](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/tasks/pm-is8q.toon))
 
 ## 2026.6.10 - 2026-06-10
@@ -683,15 +581,14 @@ No changes.
 
 ### Added
 
-- Add unified presets list/apply + kanban preset + registerItemTypes ([pm-14it](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/features/pm-14it.toon))
 - Enrich presets list output + add --json; document apply idempotency ([pm-g9oh](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/tasks/pm-g9oh.toon))
 
 ### Other
 
 - DECISION: apply idempotency, --with-seeds, and capability array ([pm-cj9x](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/tasks/pm-cj9x.toon))
-- Implement presets validate (all bundled presets parse/load) ([pm-e2qb](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/tasks/pm-e2qb.toon))
-- Implement presets diff <name\> (workspace vs preset, --json) ([pm-xa8m](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/tasks/pm-xa8m.toon))
-- Implement presets show <name\> (full definition, --json, exit 3) ([pm-0r28](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/tasks/pm-0r28.toon))
+- Implement presets validate \(all bundled presets parse/load\) ([pm-e2qb](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/tasks/pm-e2qb.toon))
+- Implement presets diff <name\> \(workspace vs preset, --json\) ([pm-xa8m](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/tasks/pm-xa8m.toon))
+- Implement presets show <name\> \(full definition, --json, exit 3\) ([pm-0r28](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/tasks/pm-0r28.toon))
 
 ## 2026.6.2 - 2026-06-02
 
@@ -701,7 +598,7 @@ No changes.
 
 ### Fixed
 
-- Preset handlers threw plain Error (no exitCode) → runtime double-invocation ([pm-xp9p](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-xp9p.toon))
+- Preset handlers threw plain Error \(no exitCode\) → runtime double-invocation ([pm-xp9p](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-xp9p.toon))
 
 ## 2026.5.31 - 2026-05-31
 
@@ -719,8 +616,13 @@ No changes.
 
 No changes.
 
-## 2026.5.28 - 2026-05-28
+## 2026.5.28
 
-### Other
+Initial release. Consolidates the 5 individual `pm-preset-*` packages into a
+single `pm-presets` package:
 
-- Initial release: consolidate 5 pm-preset-\* packages into pm-presets ([pm-h9u0](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/tasks/pm-h9u0.toon))
+- **bug-triage** (`pm triage-setup`) — strict governance for production incidents, hotfixes, and root-cause tracking
+- **indie-dev** (`pm indie-setup`) — minimal-ceremony workspace for solo developers
+- **open-source** (`pm oss-setup`) — issue triage and contributor-friendly templates for OSS maintainers
+- **software-sprint** (`pm sprint-setup`) — sprint-based team workflow with epics, features, tasks, and bugs
+- **startup-roadmap** (`pm roadmap-setup`) — investor-grade milestones and quarterly planning for startups

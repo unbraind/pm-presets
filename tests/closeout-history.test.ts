@@ -54,14 +54,14 @@ test("untagged closeouts generate and verify history without accepting it for pu
     assert.equal(result.status, status, `${command}: ${result.error?.message ?? ""}\n${result.stdout}${result.stderr}`);
     return result;
   }
-  /** Feed CRLF notes through a Windows-style checkout and the real byte checker. */
+  /** Verify both line endings and the repository's Windows checkout policy. */
   function checkWindowsCheckout(notes: string, script = "changelog:check:local") {
     const changelog = join(root, "CHANGELOG.md");
     const crlf = notes.replace(/\r?\n/g, "\r\n");
     assert.notEqual(crlf, notes, "fixture must actually contain CRLF");
     writeFileSync(changelog, crlf);
-    run("npm", ["run", script], 1);
-    assert.equal(readFileSync(changelog, "utf8"), crlf, "failed checks must not rewrite notes");
+    run("npm", ["run", script]);
+    assert.equal(readFileSync(changelog, "utf8"), crlf, "the check must accept and preserve CRLF");
     run("git", ["-c", "core.autocrlf=true", "add", ".gitattributes", "CHANGELOG.md"]);
     rmSync(changelog);
     run("git", ["-c", "core.autocrlf=true", "checkout-index", "--force", "--", "CHANGELOG.md"]);
@@ -166,17 +166,35 @@ test("untagged closeouts generate and verify history without accepting it for pu
   run("npm", ["run", "changelog:full"]);
   const releaseNotes = readFileSync(changelog, "utf8");
   assert.ok(releaseNotes.includes("## 2026.12.1"));
-  checkWindowsCheckout(releaseNotes, "changelog:check");
+  checkWindowsCheckout(releaseNotes, "changelog:check:release");
 
-  // Daily Release can pin a different date in the prepared hooks. The default
-  // generator and prepublish check keep the version-derived policy, so exercise
-  // them against their own output rather than the (possibly pinned) candidate.
+  // Exercise standalone npm publication against the default generator's
+  // version-derived output.
   run("npm", ["run", "changelog"]);
   const publishNotes = readFileSync(changelog, "utf8");
   run("npm", ["run", "changelog:check:release"]);
   assert.equal(manifest.scripts.prepublishOnly, "npm run release:check && npm run changelog:check:release");
-  writeFileSync(changelog, publishNotes.replace(pending.title, "Incorrect entry"));
+
+  // A tracker-only sync can add a closeout after preparation. The sync check
+  // accepts its pending-only drift without changing the existing artifact.
+  const synced = (await client.create({ type: "Issue", title: "Package fix imported after release preparation",
+    status: "closed", closeReason: "Fixture issue sync", release: "2026.12.1" })).item;
+  const syncReceipt = run("npm", ["run", "--silent", "changelog:check", "--", "--json"]);
+  assert.equal((JSON.parse(syncReceipt.stdout) as { classification: string }).classification, "pending_only");
+  run("npm", ["run", "changelog:check:local"]);
   run("npm", ["run", "changelog:check:release"], 1);
+  assert.equal(readFileSync(changelog, "utf8"), publishNotes, "both checks must preserve the artifact");
+  assert.equal((await client.listAllComplete()).items.find(({ id }) => id === synced.id)?.status, "closed");
+  run("npm", ["run", "changelog"]);
+  const refreshedNotes = readFileSync(changelog, "utf8");
+  assert.ok(refreshedNotes.includes(synced.title), "preparation must include the synced closeout");
+  assert.equal(refreshedNotes.split("## 2026.11.5 - ")[1], publishNotes.split("## 2026.11.5 - ")[1],
+    "preparation must preserve the historical section");
+  run("npm", ["run", "changelog:check:release"]);
+  const staleCrlf = refreshedNotes.replace(pending.title, "Incorrect entry").replace(/\r?\n/g, "\r\n");
+  writeFileSync(changelog, staleCrlf);
+  run("npm", ["run", "changelog:check:release"], 1);
+  assert.equal(readFileSync(changelog, "utf8"), staleCrlf, "strict failure must preserve the input bytes");
 });
 
 test("the pinned reader honors a forwarded tracker path without a Git checkout", async (t) => {

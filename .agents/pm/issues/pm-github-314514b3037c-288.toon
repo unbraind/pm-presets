@@ -1,0 +1,41 @@
+id: pm-github-314514b3037c-288
+title: Toolchain 2026.12.12 (pm-changelog published-section immutability) fails two closeout tests
+description: "GH issue #288: https://github.com/unbraind/pm-presets/issues/288 · author @unbraind · created 2026-12-12T11:35:09Z · updated 2026-12-12T13:32:30Z"
+type: Issue
+status: open
+priority: 2
+tags[2]: "gh:unbraind/pm-presets#288","github_author:unbraind"
+created_at: "2026-12-12T11:35:09Z"
+updated_at: "2026-12-12T19:27:37.234Z"
+author: pm-github
+comments[4]{created_at,author,text}:
+  "2026-12-12T19:15:36.400Z",codex-agent,"Reproduced after the exact npm latest lift of all three toolchain pins and changelog:full: 4 passed, 2 failed. The v2026.11.01 tag restored the published pm-7km8 row. The second test stopped at its old CRLF rejection assertion because the pinned checker accepts CRLF. Gated sync calls the default check; Daily Release and prepublish must use the pending-aware publication check."
+  "2026-12-12T19:25:08.419Z",codex-agent,"The restored 2026.11.1, 2026.12.10 and 2026.12.11 sections match their tag bytes. SRI-verified registry artifacts independently agree with their respective tags. A gated import of this issue in a scratch clone persisted the item and both npm and Bun changelog:check preserved the imported record and Markdown. The focused real-Git fixture covers strict publication refusal, pending_only for ordinary checks, CRLF and LF, and generated Markdown, JSON and TOON attribution. The PM Ops shared caller and PM Changelog own scripts are tracked separately in unbraind/pm-ops#444 and pm-lmok."
+  "2026-12-12T19:26:24.650Z",codex-agent,"Disposable revert proof (failure exit 1 each): the original changelog fails v2026.11.01 byte equality; adding pm-7km8 to Unreleased fails generated-section exclusion; the pre-correction native item and history fail the open-status guard; restoring the default Daily Release hook fails caller wiring; replacing --check-pending with --check accepts stale prepared notes and fails the publication fixture; the old prepared-date hook list omits the strict checker and fails the replay. Fixed attribution, caller and date replay passed, and Bun passed the restored real-Git publication fixture."
+  "2026-12-12T19:27:33.951Z",codex-agent,"Local gates passed: 95 referenced tests plus one Linux skip for a Windows-only process test, 14 closeout and workflow tests and 4 prepared-date tests through the linked runner, typecheck, test compilation, lint, docstrings (268 declarations), duplication (0%), and all three verify scripts. The old changelog reports rendering_changed under the lifted toolchain. Coverage and full release gates are assigned to CI. Branch runs: https://github.com/unbraind/pm-presets/actions?query=branch%3Afix%2Ftoolchain-2026-12-12-288"
+files[9]{path,scope}:
+  .gitattributes,project
+  .github/workflows/release.yml,project
+  CHANGELOG.md,project
+  package-lock.json,project
+  package.json,project
+  tests/closeout-attribution.test.ts,project
+  tests/closeout-history.test.ts,project
+  tests/release-workflow.test.ts,project
+  tests/verify-release-changelog-date.test.ts,project
+tests[2]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  node --test --test-concurrency=2 tests/closeout-attribution.test.ts tests/closeout-history.test.ts tests/release-workflow.test.ts,project,codex-agent,"2026-12-12T19:18:09.924Z",local_mutation,fix/toolchain-2026-12-12-288
+  node --test --test-concurrency=1 tests/verify-release-changelog-date.test.ts,project,codex-agent,"2026-12-12T19:24:04.110Z",local_mutation,fix/toolchain-2026-12-12-288
+docs[1]{path,scope}:
+  docs/closeout-attribution.md,project
+github_close_reason: ""
+github_closed_at: ""
+github_created_at: "2026-12-12T11:35:09Z"
+github_link_only: false
+github_number: 288
+github_release: ""
+github_state: open
+github_state_reason: unspecified
+github_updated_at: "2026-12-12T13:32:30Z"
+github_url: "https://github.com/unbraind/pm-presets/issues/288"
+body: "## Failure\nThe toolchain lift on #287 (@unbrained/pm-cli, pm-changelog and pm-ops at 2026.12.12; CHANGELOG.md regenerated) fails `test (22)`, `test (26)` and `windows-prepare-lifecycle`, with 365 passing and 2 failing:\n\n1. **`tests/closeout-attribution.test.ts:56`**, \"the canonical upstream follow-up stays open and out of generated Fixed entries\". `assert.ok(!notes.includes(followup.title))` fails on the committed CHANGELOG.md.\n   - Cause: the published `v2026.11.01` and `v2026.11.05` tags' CHANGELOG.md list pm-7km8 (\"Upstream template SDK loses own keys and inherits phantom builtin names\") under `## 2026.11.1 - 2026-11-01` / Fixed. main later edited that published section to drop it.\n   - pm-changelog 2026.12.12 (pm-changelog#453) restores released sections from the release tag's exact bytes, so the regenerated file brings the published line back.\n   - This is the intended published-history policy, the same fix behind the \"gated issue sync rewrites the published changelog section\" issues. A test that requires a published section to differ from what was published now conflicts with it.\n2. **`tests/closeout-history.test.ts`**, \"untagged closeouts generate and verify history without accepting it for publication\". It expects exit 1 and gets 0 under pm-changelog 2026.12.12, whose native `--check` became publication-aware (pm-changelog#459/#462).\n\n## Expected\n- The follow-up item stays open and absent from every section generated from the tracker (Unreleased and every release after it was reopened). The published 2026.11.1 section keeps its tagged bytes.\n- The untagged-closeout case still refuses publication of unaccepted history under the current pm-changelog contract, asserted through whatever signal that contract now uses."

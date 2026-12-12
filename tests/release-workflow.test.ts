@@ -73,6 +73,7 @@ test('release hooks expose the pinned generator and certified reader to Daily Re
   }
   assert.doesNotMatch(scripts['changelog:check'], /(?<!\S)--no-pending-release(?!\S)/u);
   assert.doesNotMatch(scripts['changelog:check:release'], /(?<!\S)--no-pending-release(?!\S)/u);
+  assert.doesNotMatch(scripts['changelog:check'], /(?<!\S)--check-pending(?!\S)/u);
   assert.match(scripts['changelog:check:history'], /^pm-changelog\s.*(?<!\S)--no-pending-release(?!\S)/u);
   assert.match(scripts['changelog:check:local'], /changelog:check\s+\|\|\s+npm run --silent changelog:check:history/u);
   assert.match(scripts['release:check'], /(?<!\S)npm run changelog:check:local(?!\S)/u);
@@ -81,6 +82,7 @@ test('release hooks expose the pinned generator and certified reader to Daily Re
 
 test('package-owned approval and preparation inputs are preserved', () => {
   assert.deepEqual(caller.jobs.release.with, {
+  "changelog-check-script": "changelog:check:release",
   "reconcile-only": "${{ (github.event_name == 'schedule' && github.event.schedule == '41 * * * *') || inputs.retire-unpublished == true }}",
   "retire-unpublished": "${{ github.event_name == 'workflow_dispatch' && inputs.retire-unpublished == true }}",
   "release-enabled": "${{ github.ref == 'refs/heads/main' }}"

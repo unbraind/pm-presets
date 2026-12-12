@@ -1,0 +1,12 @@
+id: pm-lmok
+title: Require current pending notes in shared Daily Release publication checks
+description: Cross-component follow-up for PM Presets #288. PM Ops and PM Changelog reuse their publication-aware sync checker in Daily Release and prepublish. The PM Ops checker arguments on its pinned Changelog 2026.12.11 accept stale prepared content as pending_only. The strict control refuses it. Shared workflow and caller changes are tracked in PM Ops #444.
+type: Issue
+status: open
+priority: 2
+tags[2]: "gh:unbraind/pm-ops#444",upstream
+created_at: "2026-12-12T19:24:36.236Z"
+updated_at: "2026-12-12T19:24:36.236Z"
+author: codex-agent
+release: upstream
+body: ""

@@ -5,8 +5,8 @@ the host repair is outstanding. Package changelog and release-note commands
 exclude items carrying either tag. The package checks the current tracker
 before reconstructing Git tag snapshots, so an upstream marker added during
 reopening also suppresses earlier package attribution for that item.
-`npm run changelog` rebuilds the entire generated file to remove stale entries
-from older sections.
+`npm run changelog` rebuilds tracker-generated sections and keeps the tagged
+bytes of published release sections, including the original 2026.11.1 notes.
 Record a delivered adapter mitigation on its package-owned item.
 
 PR #170 delivered the adapter changes with the typed parameter feature. That
@@ -22,10 +22,13 @@ A merge that references or mitigates a host defect does not establish its repair
 Closeout generation passes `--no-pending-release`: an untagged package version
 does not announce a new release. CI and `release:check` use
 `changelog:check:local` to accept either the prepared release or the canonical
-history projection. The Daily Release `changelog:check` hook and publication's
-`changelog:check:release` require the prepared projection. All checks are
-read-only. The shared preparer needs to see the direct generator call and
-rejects pending-release suppression in a versioned release hook.
+history projection. Gated issue sync runs the read-only `changelog:check`.
+It verifies published sections and accepts pending-only drift for an untagged
+version. Daily Release and npm's prepublish lifecycle use the direct
+`changelog:check:release` hook with `--check-pending` to require current
+prepared notes before publication. The shared preparer needs to see the direct
+generator call and rejects pending-release suppression in a versioned release
+hook. The checks accept either LF or CRLF and preserve the file on disk.
 
 The direct hooks forward `.agents/pm` to the pinned item reader. To read a
 different tracker from this checkout, append `--pm-arg=--pm-path=<path>` to
