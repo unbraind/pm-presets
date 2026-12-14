@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Give the synthetic closeout fixture its own manifest configuration ([pm-presets-closeout-fixture-overrides-1214](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-presets-closeout-fixture-overrides-1214.toon))
+
+### Other
+
+- Restore published changelog corrections ([pm-presets-restore-published-sections-1214](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/chores/pm-presets-restore-published-sections-1214.toon))
+
 ## 2026.12.14 - 2026-12-14
 
 No changes.
