@@ -14,6 +14,7 @@ import { PRESET_REGISTRY } from "../src/registry.ts";
 import { PRESET_SEEDS, seedPresetItems, type SeedItem, type SeedResult } from "../src/seeds.ts";
 
 import { isMainInvocation } from "./main-invocation.ts";
+import { copyFixturePackageJson } from "./fixture-package-json.ts";
 
 /** Compare and report only completed snapshot observations, independently of CLI filesystem setup. */
 export async function reportSeedComparisons(input: {
@@ -78,7 +79,8 @@ export async function runSeedDifferentialMain(args: readonly string[]): Promise<
     cpSync(snapshot, pmRoot, { recursive: true });
     const extension = join(pmRoot, "extensions", "pm-presets");
     mkdirSync(extension, { recursive: true });
-    for (const source of ["package.json", "manifest.json", "dist"]) cpSync(join(packageRoot, source), join(extension, source), { recursive: true });
+    copyFixturePackageJson(join(packageRoot, "package.json"), join(extension, "package.json"));
+    for (const source of ["manifest.json", "dist"]) cpSync(join(packageRoot, source), join(extension, source), { recursive: true });
     const client = new PmClient({ pmRoot, cwd: root });
     const original = (await client.listAllComplete()).items;
     const bin = join(root, "bin");
