@@ -1,7 +1,7 @@
-import { sdkScenarioContext } from "../support/process-fixtures.ts";
+import { installBuiltPreset, sdkScenarioContext } from "../support/process-fixtures.ts";
 /** Exercise real seed commands with no git or pm executable available. */
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { createExtensionCommandSdk, listMutationEvents, PmClient, readHistoryEntries, verifyHistoryEntries } from "@unbrained/pm-cli/sdk";
@@ -16,9 +16,7 @@ const sdk = createExtensionCommandSdk(pmRoot, client, "sdk-seed-author");
 const harness = await createExtensionTestHarness(mod, { name: "pm-presets", capabilities: ["commands", "schema"] });
 assert.deepEqual(harness.activation.failed, []);
 if (scenario === "all-presets") {
-  const extension = join(pmRoot, "extensions", "pm-presets");
-  mkdirSync(extension, { recursive: true });
-  for (const source of ["package.json", "manifest.json", "dist"]) cpSync(resolve(source), join(extension, source), { recursive: true });
+  installBuiltPreset(pmRoot);
   const cli = resolve("node_modules/@unbrained/pm-cli/dist/cli.js");
   for (const preset of PRESET_REGISTRY) {
     const result = spawnSync(process.execPath, [cli, "--author", "sdk-seed-author", "presets", "apply", preset.id, "--with-seeds", "--force"], {

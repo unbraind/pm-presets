@@ -5,6 +5,7 @@ import { cpSync, mkdirSync, realpathSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { TestContext } from "node:test";
+import { copyFixturePackageJson } from "../../scripts/fixture-package-json.ts";
 import { tempRoot, tempWorkspace } from "./workspace.ts";
 
 const hostCli = resolve("node_modules/@unbrained/pm-cli/dist/cli.js");
@@ -13,7 +14,8 @@ const hostCli = resolve("node_modules/@unbrained/pm-cli/dist/cli.js");
 export function installBuiltPreset(pmRoot: string): void {
   const extension = join(pmRoot, "extensions", "pm-presets");
   mkdirSync(extension, { recursive: true });
-  for (const file of ["package.json", "manifest.json", "dist"]) {
+  copyFixturePackageJson(resolve("package.json"), join(extension, "package.json"));
+  for (const file of ["manifest.json", "dist"]) {
     cpSync(resolve(file), join(extension, file), { recursive: true });
   }
 }
@@ -54,7 +56,9 @@ export function stagePackageFixture(repo: string, root: string, files: readonly 
   for (const file of files) {
     const target = join(root, file);
     mkdirSync(dirname(target), { recursive: true });
-    cpSync(join(repo, file), target, { recursive: true });
+    const source = join(repo, file);
+    if (file === "package.json") copyFixturePackageJson(source, target);
+    else cpSync(source, target, { recursive: true });
   }
   symlinkSync(realpathSync(join(repo, "node_modules")), join(root, "node_modules"), process.platform === "win32" ? "junction" : "dir");
 }

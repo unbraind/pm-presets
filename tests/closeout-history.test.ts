@@ -9,15 +9,64 @@ import { PmClient } from "@unbrained/pm-cli/sdk";
 import type { ChangelogDocument } from "pm-changelog";
 import { spawnCloseoutTool } from "./fixtures/closeout-spawn.ts";
 import { createEmptyToolConfig } from "../scripts/empty-tool-config.ts";
+import { copyFixturePackageJson } from "../scripts/fixture-package-json.ts";
 import { stripToolEnv } from "../scripts/tool-env.ts";
+
+/** Give each closeout fixture isolated tool configuration and deterministic Git identity. */
+function closeoutFixtureEnvironment(root: string): NodeJS.ProcessEnv {
+  const env = stripToolEnv(process.env, (key) => key.startsWith("GIT_"));
+  const config = createEmptyToolConfig(root);
+  Object.assign(env, { HOME: root, USERPROFILE: root, XDG_CONFIG_HOME: root,
+    GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: "1", NPM_CONFIG_USERCONFIG: config,
+    NPM_CONFIG_UPDATE_NOTIFIER: "false",
+    GIT_AUTHOR_NAME: "unbrained", GIT_AUTHOR_EMAIL: "1153461+unbraind@users.noreply.github.com",
+    GIT_COMMITTER_NAME: "unbrained", GIT_COMMITTER_EMAIL: "1153461+unbraind@users.noreply.github.com",
+    GIT_AUTHOR_DATE: "2026-11-05T23:00:00Z", GIT_COMMITTER_DATE: "2026-11-05T23:00:00Z",
+    PM_TELEMETRY_DISABLED: "1", PM_SENTRY_DISABLED: "1", DO_NOT_TRACK: "1" });
+  return env;
+}
+
+test("a tagless closeout fixture regenerates after copying a manifest with published overrides", async (t) => {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "presets override fixture ")));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const source = join(root, "source-package.json");
+  writeFileSync(source, JSON.stringify({
+    name: "fixture-presets",
+    version: "2026.12.1",
+    pmChangelog: { publishedSectionOverrides: { "2026.10.30": "v2026.12.12" } },
+  }));
+  copyFixturePackageJson(source, join(root, "package.json"));
+
+  const env = closeoutFixtureEnvironment(root);
+  for (const args of [
+    ["init", "--quiet"],
+    ["commit", "--allow-empty", "--quiet", "-m", "Synthetic closeout fixture"],
+  ]) {
+    const git = spawnCloseoutTool("git", args, { cwd: root, env, encoding: "utf8" });
+    assert.equal(git.status, 0, git.error?.message ?? git.stderr);
+  }
+  const pmRoot = join(root, ".agents", "pm");
+  const client = new PmClient({ cwd: root, pmRoot, noExtensions: true, author: "test-author" });
+  await client.init();
+  const { item } = await client.create({
+    type: "Issue", title: "Fixture-only closeout", status: "closed", closeReason: "Fixture delivery",
+    release: "2026.12.1", completedAt: "2026-12-01T12:00:00Z",
+  });
+  const changelogCli = createRequire(import.meta.url).resolve("pm-changelog/cli");
+  const result = spawnCloseoutTool(process.execPath, [
+    changelogCli, "--pm-root", ".agents/pm", "--all-release-tags", "--release-version-from-package",
+    "--mode", "replace", "--output", "CHANGELOG.md",
+  ], { cwd: root, env, encoding: "utf8", timeout: 30_000 });
+  assert.equal(result.status, 0, result.error?.message ?? result.stdout + result.stderr);
+  assert.ok(readFileSync(join(root, "CHANGELOG.md"), "utf8").includes(item.title));
+});
 
 test("untagged closeouts generate and verify history without accepting it for publication", async (t) => {
   // Git and the SDK must resolve the tagged tracker from the same physical directory.
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "preset-closeout-history-mode-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const manifest = JSON.parse(readFileSync("package.json", "utf8")) as { version: string; scripts: Record<string, string> };
-  manifest.version = "2026.12.1";
-  writeFileSync(join(root, "package.json"), JSON.stringify(manifest));
+  const { scripts } = JSON.parse(readFileSync("package.json", "utf8")) as { scripts: Record<string, string> };
+  copyFixturePackageJson("package.json", join(root, "package.json"), "2026.12.1");
   cpSync(".gitattributes", join(root, ".gitattributes"));
   cpSync("scripts", join(root, "scripts"), { recursive: true });
   mkdirSync(join(root, "src"));
@@ -39,15 +88,7 @@ test("untagged closeouts generate and verify history without accepting it for pu
     symlinkSync(changelogCli, join(bin, "pm-changelog"));
     writeFileSync(join(bin, "pm"), "#!/bin/sh\nexit 79\n", { mode: 0o755 });
   }
-  const env = stripToolEnv(process.env, (key) => key.startsWith("GIT_"));
-  const config = createEmptyToolConfig(root);
-  Object.assign(env, { HOME: root, USERPROFILE: root, XDG_CONFIG_HOME: root,
-    GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: "1", NPM_CONFIG_USERCONFIG: config,
-    NPM_CONFIG_UPDATE_NOTIFIER: "false",
-    GIT_AUTHOR_NAME: "unbrained", GIT_AUTHOR_EMAIL: "1153461+unbraind@users.noreply.github.com",
-    GIT_COMMITTER_NAME: "unbrained", GIT_COMMITTER_EMAIL: "1153461+unbraind@users.noreply.github.com",
-    GIT_AUTHOR_DATE: "2026-11-05T23:00:00Z", GIT_COMMITTER_DATE: "2026-11-05T23:00:00Z",
-    PM_TELEMETRY_DISABLED: "1", PM_SENTRY_DISABLED: "1", DO_NOT_TRACK: "1" });
+  const env = closeoutFixtureEnvironment(root);
   /** Run real tools only against the disposable fixture, preserving failure diagnostics. */
   function run(command: string, args: string[], status = 0) {
     const result = spawnCloseoutTool(command, args, { cwd: root, env, encoding: "utf8", timeout: 30_000 });
@@ -173,7 +214,7 @@ test("untagged closeouts generate and verify history without accepting it for pu
   run("npm", ["run", "changelog"]);
   const publishNotes = readFileSync(changelog, "utf8");
   run("npm", ["run", "changelog:check:release"]);
-  assert.equal(manifest.scripts.prepublishOnly, "npm run release:check && npm run changelog:check:release");
+  assert.equal(scripts.prepublishOnly, "npm run release:check && npm run changelog:check:release");
 
   // A tracker-only sync can add a closeout after preparation. The sync check
   // accepts its pending-only drift without changing the existing artifact.

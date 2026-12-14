@@ -150,7 +150,7 @@ test("evidence diagnostics identify public runner files and required slots witho
 
 test("the actual verifier never prints success for incomplete baselines or unrelated assertion failures", (t) => {
   const root = tempRoot(t, "presets-evidence-verifier-");
-  stagePackageFixture(repo, root, ["src", "package.json", "tests/fixtures/typed-binding-revert.ts",
+  stagePackageFixture(repo, root, ["src", "package.json", "scripts/fixture-package-json.ts", "tests/fixtures/typed-binding-revert.ts",
     "tests/fixtures/revert-evidence.ts", "tests/fixtures/params-secret-oracle.ts", "tests/support/workspace.ts",
     "tests/support/process-fixtures.ts", "tests/support/harness.ts"]);
   /** Exercise the real entrypoint in a disposable package, including its output ordering. */

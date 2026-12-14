@@ -17,7 +17,7 @@ const countNames = [
 test("reporting properties survive line endings, brace layout and timing-local renaming", (t) => {
   const repo = resolve(import.meta.dirname, ".."), root = mkdtempSync(join(tmpdir(), "presets-report-formatting-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  stagePackageFixture(repo, root, ["src", "package.json", "tests/fixtures/params-secret-oracle.ts", "tests/fixtures/revert-evidence.ts", "scripts/main-invocation.ts", "scripts/public-snapshot.ts", "tests/evidence-counts.test.ts"]);
+  stagePackageFixture(repo, root, ["src", "package.json", "tests/fixtures/params-secret-oracle.ts", "tests/fixtures/revert-evidence.ts", "scripts/fixture-package-json.ts", "scripts/main-invocation.ts", "scripts/public-snapshot.ts", "tests/evidence-counts.test.ts"]);
   const childEnv = { ...process.env };
   delete childEnv.NODE_TEST_CONTEXT;
   const scripts = ["scripts/sdk-seed-differential.ts", "scripts/validate-plan-public.ts"];
