@@ -1,0 +1,26 @@
+id: pm-presets-restore-published-sections-1214
+title: Restore published changelog corrections
+description: Restore omitted same-repository PR references from the last complete published sections using declared source tags.
+type: Chore
+status: open
+priority: 2
+tags[1]: "gh:unbraind/pm-changelog#476"
+created_at: "2026-12-14T09:50:44.434Z"
+updated_at: "2026-12-14T09:53:32.037Z"
+author: codex-agent
+comments[3]{created_at,author,text}:
+  "2026-12-14T09:50:51.270Z",codex-agent,"Measured 30 missing published PR-link occurrences against v2026.12.12. 2026.11.5: #197, #193, #190, #189; 2026.10.30: #179, #178, #176, #177; 2026.10.28: #166; 2026.10.23: #149, #152, #150, #151; 2026.10.12: #126; 2026.10.5: #115, #119, #111; 2026.9.18: #95, #96, #97, #98, #99; 2026.9.11: #89; 2026.9.8: #80; 2026.9.1: #77, #78; 2026.8.28: #59, #58, #57; 2026.8.14: #52. Pin pm-changelog 2026.12.14 and restore the affected original release sections with declared published overrides."
+  "2026-12-14T09:53:28.348Z",codex-agent,"Scope evidence for pm-changelog#476: all 30 requested PR occurrences return. Eight tracker item URLs were already absent from main and remain absent: pm-b86q and pm-xm9t (2026.11.10), pm-i03k (2026.7.27), pm-yg8d (2026.7.26), pm-0y8x (2026.7.10-1), pm-mpyn (2026.6.13), pm-14it (2026.6.3), and pm-h9u0 (2026.5.28). Six other baseline tracker URLs already appear in the 2026.12.13 section, which retains them. The generator reports the same 12 closed-item omission warnings with and without these PR-link overrides."
+  "2026-12-14T09:53:28.485Z",codex-agent,"Verified 30 restored PR-link occurrences in their original release sections, with every main HTTPS link occurrence preserved in its own section. Generation is byte-identical on repeat. Removing only the overrides reproduces all 30 omissions. The linked changelog and static release checks passed (4 commands)."
+files[3]{path,scope}:
+  CHANGELOG.md,project
+  package-lock.json,project
+  package.json,project
+tests[4]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  "npm run changelog:check",project,codex-agent,"2026-12-14T09:52:08.233Z",local_mutation,fix/restore-published-sections-1214
+  "npm run verify:release-publish-attestation",project,codex-agent,"2026-12-14T09:52:10.171Z",local_mutation,fix/restore-published-sections-1214
+  "npm run verify:release-changelog-date",project,codex-agent,"2026-12-14T09:52:12.274Z",local_mutation,fix/restore-published-sections-1214
+  "npm run verify:closeout-attribution",project,codex-agent,"2026-12-14T09:52:14.556Z",local_mutation,fix/restore-published-sections-1214
+docs[1]{path,scope}:
+  CHANGELOG.md,project
+body: ""
