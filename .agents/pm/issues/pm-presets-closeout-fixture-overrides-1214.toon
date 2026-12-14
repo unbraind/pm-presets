@@ -6,16 +6,18 @@ status: open
 priority: 2
 tags[1]: "area:release"
 created_at: "2026-12-14T09:59:22.272Z"
-updated_at: "2026-12-14T10:14:16.762Z"
+updated_at: "2026-12-14T10:26:30.203Z"
 author: codex-agent
 acceptance_criteria: Run the existing closeout history cases on the CI matrix with the production overrides active. Preserve the real checkout overrides and their source-tag validation.
-comments[5]{created_at,author,text}:
+comments[7]{created_at,author,text}:
   "2026-12-14T09:59:24.080Z",codex-agent,"Presets PR #296 at 2c4cece2e1ba79d2eab3f66a3980b524edb10542 fails the Windows closeout history test with INVALID_PUBLISHED_SECTION_OVERRIDE for 2026.10.30. The job reports 6 passed and 1 failed. tests/closeout-history.test.ts copies the entire production manifest and tags only v2026.11.5. The fixture manifest should carry the version and scripts needed by its own synthetic history. Production changelog generation and the reference-set comparison passed on the same head. Exact job evidence is at https://github.com/unbraind/pm-presets/actions/runs/49259302057/job/151548919953."
   "2026-12-14T10:00:03.958Z",codex-agent,"Node 22 and Node 26 both failed the same closeout history case at the same head, with one failure among 367 tests in each job. See https://github.com/unbraind/pm-presets/actions/runs/49259302057/job/151548919738 and https://github.com/unbraind/pm-presets/actions/runs/49259302057/job/151548919328. CodeQL passed."
   "2026-12-14T10:06:27.663Z",codex-agent,The orchestrator authorized the fixture fix on PR #296. Keep the published override map intact and remove it only from disposable manifest copies. Add a real tagless regeneration regression. The previous Windows job had one expected skip for the POSIX shim probe and one failed closeout fixture; its real Windows launcher test passed.
   "2026-12-14T10:08:52.858Z",codex-agent,"The manifest-copy helper strips only the published override map. The closeout, package staging, SDK seed and differential fixtures now use it. In a disposable copy, removing only the deletion makes the new tagless regeneration row fail with INVALID_PUBLISHED_SECTION_OVERRIDE and exit 1. The row passes with the helper restored."
   "2026-12-14T10:14:13.330Z",codex-agent,"All six linked commands passed. Closeout history passed 3 of 3 including the new tagless regression. The companion fixture suites passed 25 of 26 with one Windows-only skip on Linux. Changelog check, release changelog date, closeout attribution, and all four identity and privacy assertions passed. The duplication gate found zero clones."
-files[8]{path,scope}:
+  "2026-12-14T10:21:47.584Z",codex-agent,"On pushed head c4089d4cc2b44fec8e9e64f09777a3aa47ce533b, Windows passed both closeout cases and CodeQL passed. Node 26 reported one failure in tests/tool-env.test.ts because its policy probe evaluates the first env initializer without fixture-local paths. This reproduces at the pushed head. Both closeout cases now share the original audited environment constructor. This correction stays local for the one-push round."
+  "2026-12-14T10:26:26.866Z",codex-agent,"Node 22 and Node 26 both passed 367 of 368 at the pushed head. The single failure in each was the environment-policy probe. Windows passed eight tests with one intentional POSIX-shim skip. The shared constructor passes all three environment-policy tests and all three closeout-history tests locally. All seven linked commands passed. The tagless regression still fails with INVALID_PUBLISHED_SECTION_OVERRIDE when only the override deletion is removed. CI receipt https://github.com/unbraind/pm-presets/actions/runs/49262914803."
+files[9]{path,scope}:
   package.json,project
   scripts/fixture-package-json.ts,project
   scripts/sdk-seed-differential.ts,project
@@ -24,13 +26,15 @@ files[8]{path,scope}:
   tests/fixtures/seeds-sdk.ts,project
   tests/revert-evidence.test.ts,project
   tests/support/process-fixtures.ts,project
-tests[6]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  tests/tool-env.test.ts,project
+tests[7]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
   node --test --test-concurrency=1 tests/closeout-history.test.ts,project,codex-agent,"2026-12-14T09:59:29.107Z",local_mutation,followup/presets-closeout-fixture-1214
   node --test --test-concurrency=1 tests/closeout-spawn.test.ts tests/tool-config.test.ts tests/windows-closeout.integration.ts tests/evidence-counts.test.ts tests/evidence-formatting.test.ts tests/revert-evidence.test.ts tests/plan-cli.test.ts tests/seeds-sdk.test.ts tests/stack-cli.test.ts tests/template-create-cli.test.ts tests/templates-sdk.test.ts tests/upgrade-cli.test.ts,project,codex-agent,"2026-12-14T10:08:56.535Z",local_mutation,fix/restore-published-sections-1214
   "npm run changelog:check",project,codex-agent,"2026-12-14T10:08:58.348Z",local_mutation,fix/restore-published-sections-1214
   "npm run verify:release-changelog-date",project,codex-agent,"2026-12-14T10:09:00.216Z",local_mutation,fix/restore-published-sections-1214
   "npm run verify:closeout-attribution",project,codex-agent,"2026-12-14T10:09:02.025Z",local_mutation,fix/restore-published-sections-1214
   node --test --test-concurrency=1 tests/identity-audit.test.ts,project,codex-agent,"2026-12-14T10:09:03.913Z",local_mutation,fix/restore-published-sections-1214
+  node --test --test-concurrency=1 tests/tool-env.test.ts,project,codex-agent,"2026-12-14T10:21:49.705Z",local_mutation,fix/restore-published-sections-1214
 docs[1]{path,scope}:
   CHANGELOG.md,project
 body: ""

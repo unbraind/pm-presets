@@ -12,6 +12,20 @@ import { createEmptyToolConfig } from "../scripts/empty-tool-config.ts";
 import { copyFixturePackageJson } from "../scripts/fixture-package-json.ts";
 import { stripToolEnv } from "../scripts/tool-env.ts";
 
+/** Give each closeout fixture isolated tool configuration and deterministic Git identity. */
+function closeoutFixtureEnvironment(root: string): NodeJS.ProcessEnv {
+  const env = stripToolEnv(process.env, (key) => key.startsWith("GIT_"));
+  const config = createEmptyToolConfig(root);
+  Object.assign(env, { HOME: root, USERPROFILE: root, XDG_CONFIG_HOME: root,
+    GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: "1", NPM_CONFIG_USERCONFIG: config,
+    NPM_CONFIG_UPDATE_NOTIFIER: "false",
+    GIT_AUTHOR_NAME: "unbrained", GIT_AUTHOR_EMAIL: "1153461+unbraind@users.noreply.github.com",
+    GIT_COMMITTER_NAME: "unbrained", GIT_COMMITTER_EMAIL: "1153461+unbraind@users.noreply.github.com",
+    GIT_AUTHOR_DATE: "2026-11-05T23:00:00Z", GIT_COMMITTER_DATE: "2026-11-05T23:00:00Z",
+    PM_TELEMETRY_DISABLED: "1", PM_SENTRY_DISABLED: "1", DO_NOT_TRACK: "1" });
+  return env;
+}
+
 test("a tagless closeout fixture regenerates after copying a manifest with published overrides", async (t) => {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "presets override fixture ")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -23,17 +37,10 @@ test("a tagless closeout fixture regenerates after copying a manifest with publi
   }));
   copyFixturePackageJson(source, join(root, "package.json"));
 
-  const config = createEmptyToolConfig(root);
-  const env = {
-    ...stripToolEnv(process.env, (key) => key.startsWith("GIT_")),
-    HOME: root, USERPROFILE: root, XDG_CONFIG_HOME: root,
-    GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: "1",
-    PM_TELEMETRY_DISABLED: "1", PM_SENTRY_DISABLED: "1", DO_NOT_TRACK: "1",
-  };
+  const env = closeoutFixtureEnvironment(root);
   for (const args of [
     ["init", "--quiet"],
-    ["-c", "user.name=unbrained", "-c", "user.email=1153461+unbraind@users.noreply.github.com",
-      "commit", "--allow-empty", "--quiet", "-m", "Synthetic closeout fixture"],
+    ["commit", "--allow-empty", "--quiet", "-m", "Synthetic closeout fixture"],
   ]) {
     const git = spawnCloseoutTool("git", args, { cwd: root, env, encoding: "utf8" });
     assert.equal(git.status, 0, git.error?.message ?? git.stderr);
@@ -81,15 +88,7 @@ test("untagged closeouts generate and verify history without accepting it for pu
     symlinkSync(changelogCli, join(bin, "pm-changelog"));
     writeFileSync(join(bin, "pm"), "#!/bin/sh\nexit 79\n", { mode: 0o755 });
   }
-  const env = stripToolEnv(process.env, (key) => key.startsWith("GIT_"));
-  const config = createEmptyToolConfig(root);
-  Object.assign(env, { HOME: root, USERPROFILE: root, XDG_CONFIG_HOME: root,
-    GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: "1", NPM_CONFIG_USERCONFIG: config,
-    NPM_CONFIG_UPDATE_NOTIFIER: "false",
-    GIT_AUTHOR_NAME: "unbrained", GIT_AUTHOR_EMAIL: "1153461+unbraind@users.noreply.github.com",
-    GIT_COMMITTER_NAME: "unbrained", GIT_COMMITTER_EMAIL: "1153461+unbraind@users.noreply.github.com",
-    GIT_AUTHOR_DATE: "2026-11-05T23:00:00Z", GIT_COMMITTER_DATE: "2026-11-05T23:00:00Z",
-    PM_TELEMETRY_DISABLED: "1", PM_SENTRY_DISABLED: "1", DO_NOT_TRACK: "1" });
+  const env = closeoutFixtureEnvironment(root);
   /** Run real tools only against the disposable fixture, preserving failure diagnostics. */
   function run(command: string, args: string[], status = 0) {
     const result = spawnCloseoutTool(command, args, { cwd: root, env, encoding: "utf8", timeout: 30_000 });
