@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.15 - 2026-12-15
 
 ### Fixed
 
@@ -9,6 +9,14 @@
 ### Other
 
 - Restore published changelog corrections ([pm-presets-restore-published-sections-1214](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/chores/pm-presets-restore-published-sections-1214.toon))
+
+### Closed
+
+- Closed: Toolchain bump reintroduces upstream-only fixes into tagged closeout notes ([pm-github-314514b3037c-274](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-274.toon))
+
+### Dependencies
+
+- Bump the dependencies group with 2 updates ([#298](https://github.com/unbraind/pm-presets/pull/298))
 
 ## 2026.12.14 - 2026-12-14
 
