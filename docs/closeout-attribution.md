@@ -7,6 +7,11 @@ before reconstructing Git tag snapshots, so an upstream marker added during
 reopening also suppresses earlier package attribution for that item.
 `npm run changelog` rebuilds tracker-generated sections and keeps the tagged
 bytes of published release sections, including the original 2026.11.1 notes.
+For historical corrections, `pmChangelog.publishedSectionOverrides` in
+`package.json` selects a published copy of the complete section. The
+`v2026.12.12` source for the restored item entries has the same headings as
+their original release tags. Verify both the heading and the ordered bullet
+list before adding another override.
 Record a delivered adapter mitigation on its package-owned item.
 
 PR #170 delivered the adapter changes with the typed parameter feature. That

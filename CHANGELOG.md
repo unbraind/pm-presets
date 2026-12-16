@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Dependencies
+
+- Bump eslint ([#301](https://github.com/unbraind/pm-presets/pull/301))
+
 ## 2026.12.15 - 2026-12-15
 
 ### Fixed
@@ -143,6 +149,15 @@ No changes.
 - Bump the pm-toolchain group across 1 directory with 2 updates ([#208](https://github.com/unbraind/pm-presets/pull/208))
 
 ## 2026.11.10 - 2026-11-10
+
+### Fixed
+
+- Make diff coverage deterministic across supported Node runtimes ([pm-b86q](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-b86q.toon))
+- Certify saved typed-binding snapshot hardening against current main ([pm-xm9t](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-xm9t.toon))
+
+### Closed
+
+- Closed: Node 22 main coverage gate fails at 99.95% despite 344 passing tests ([pm-github-314514b3037c-194](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-194.toon))
 
 ### Dependencies
 
@@ -558,6 +573,10 @@ No changes.
 
 ## 2026.7.27 - 2026-07-27
 
+### Fixed
+
+- presets commands redeclared host-owned --json global, failing registration on pm-cli 2026.7.27 ([pm-i03k](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-i03k.toon))
+
 ### Other
 
 - Type the flag tables and preset dispatch against real SDK contracts ([pm-y7s6](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/chores/pm-y7s6.toon))
@@ -567,6 +586,7 @@ No changes.
 
 ### Other
 
+- Adopt --respect-item-release in changelog scripts and bump pm-changelog to 2026.7.24 ([pm-yg8d](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/chores/pm-yg8d.toon))
 - Enable governance duplicate-detection advisory mode and adopt pm-cli 2026.7.25 ([pm-ra66](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/chores/pm-ra66.toon))
 
 ## 2026.7.25 - 2026-07-25
@@ -621,6 +641,7 @@ No changes.
 
 ### Other
 
+- Production hardening and consolidated-preset governance pass 2026-07-09 ([pm-0y8x](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/tasks/pm-0y8x.toon))
 - SDK 2026.7.10 alignment and production readiness pass ([pm-fw94](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/tasks/pm-fw94.toon))
 
 ## 2026.7.10 - 2026-07-10
@@ -650,6 +671,7 @@ No changes.
 
 ### Other
 
+- Full-cycle hardening wave: pm-presets ([pm-mpyn](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/tasks/pm-mpyn.toon))
 - Daily Release publish step runs prepublishOnly post-tag: align npm publish with --ignore-scripts ([pm-is8q](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/tasks/pm-is8q.toon))
 
 ## 2026.6.10 - 2026-06-10
