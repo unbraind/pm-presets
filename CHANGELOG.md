@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026.12.16 - 2026-12-16
+
+### Dependencies
+
+- Bump eslint ([#301](https://github.com/unbraind/pm-presets/pull/301))
+
 ## 2026.12.15 - 2026-12-15
 
 ### Fixed
