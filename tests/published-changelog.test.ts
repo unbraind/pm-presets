@@ -12,9 +12,9 @@ const restoredReleases = [
   ["2026.6.13", "v2026.06.13"],
 ] as const;
 
-/** Read the changelog as committed at a release tag. */
-function taggedChangelog(tag: string): string {
-  return execFileSync("git", ["show", `refs/tags/${tag}:CHANGELOG.md`], { encoding: "utf8" });
+/** Read a changelog snapshot from a Git revision. */
+function committedChangelog(revision: string): string {
+  return execFileSync("git", ["show", `${revision}:CHANGELOG.md`], { encoding: "utf8" });
 }
 
 /** Index published Markdown blocks in their original form, including separators. */
@@ -37,13 +37,13 @@ function releaseSection(sections: Map<string, string>, version: string) {
 
 const changelog = releaseSections(readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8"));
 // These sections' bullets in the tag are byte-identical to the npm artifact.
-const correctionSource = releaseSections(taggedChangelog("v2026.12.12"));
+const correctionSource = releaseSections(committedChangelog("refs/tags/v2026.12.12"));
 
 for (const [version, tag] of restoredReleases) {
   test(`published changelog keeps the corrected ${version} bullets and release heading`, () => {
     const actual = releaseSection(changelog, version);
     assert.deepEqual(actual.bullets, releaseSection(correctionSource, version).bullets);
-    assert.equal(actual.heading, releaseSection(releaseSections(taggedChangelog(tag)), version).heading);
+    assert.equal(actual.heading, releaseSection(releaseSections(committedChangelog(`refs/tags/${tag}`)), version).heading);
   });
 }
 
@@ -59,7 +59,7 @@ const additiveVersions = new Set<string>(additiveReleases.map(([version]) => ver
 // The v2026.12.15 tag and npm package shipped the same changelog.
 test("keep the other published sections and every 2026.12.15 bullet", () => {
   const restored = new Set([...restoredReleases.map(([version]) => version), ...additiveVersions]);
-  const baseline = releaseSections(taggedChangelog("v2026.12.15"));
+  const baseline = releaseSections(committedChangelog("refs/tags/v2026.12.15"));
   for (const [version, section] of baseline) {
     if (!restored.has(version)) {
       assert.equal(changelog.get(version), section, version);
@@ -74,9 +74,11 @@ test("keep the other published sections and every 2026.12.15 bullet", () => {
   }
 });
 
-// The release tags match the changelogs independently extracted from npm.
-const december16 = releaseSections(taggedChangelog("v2026.12.16"));
-const december17 = releaseSections(taggedChangelog("v2026.12.17"));
+// These commits match the npm artifacts, including in checkouts without the local tags.
+const december16Publication = { tag: "v2026.12.16", commit: "7d285f7fa567b33055818a3b874f5e99bf29bfb2" };
+const december17Publication = { tag: "v2026.12.17", commit: "c2210feade671c609ae1e2d22e35d473b287879c" };
+const december16 = releaseSections(committedChangelog(december16Publication.commit));
+const december17 = releaseSections(committedChangelog(december17Publication.commit));
 
 /** Return restored bullets in file order while requiring the baseline as a subsequence. */
 function addedBullets(actual: string[], baseline: string[], version: string): string[] {
@@ -128,6 +130,10 @@ test("keep both recent publications' headings and bullets and leave other sectio
 });
 
 test("full-history generation reproduces the published sections with the configured overrides", () => {
+  for (const { tag, commit } of [december16Publication, december17Publication]) {
+    const reference = spawnCloseoutTool("git", ["rev-parse", "--verify", `refs/tags/${tag}^{commit}`], { encoding: "utf8" });
+    assert.equal(reference.stdout.trim(), commit, `Full-history generation requires release tag ${tag}. Run git fetch --tags origin.`);
+  }
   const preview = spawnCloseoutTool("npm", [
     "run", "--silent", "changelog:full", "--", "--check-preview", "--json", "--no-verify-remote-release-tags",
   ], {
