@@ -148,7 +148,8 @@ test("no release section repeats a bullet after removing CommonMark punctuation 
 
 // A later release can publish an item with reworded text; restoring the old wording would list it twice (#311).
 test("no release section lists the same linked item twice", () => {
-  const linkedItems = (bullet: string) => [...bullet.matchAll(/\[(pm-[a-z0-9]+)\]\(/gu)].map(([, item]) => item);
+  // Take the id from the tracker link target, so synced GitHub issues and custom hyphenated ids are covered too.
+  const linkedItems = (bullet: string) => [...bullet.matchAll(/\/\.agents\/pm\/[a-z-]+\/([A-Za-z0-9._-]+)\.toon\)/gu)].map(([, item]) => item);
   assert.deepEqual(repeatedWithinSections(linkedItems), []);
 });
 
