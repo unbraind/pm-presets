@@ -8,10 +8,14 @@ reopening also suppresses earlier package attribution for that item.
 `npm run changelog` rebuilds tracker-generated sections and keeps the tagged
 bytes of published release sections, including the original 2026.11.1 notes.
 For historical corrections, `pmChangelog.publishedSectionOverrides` in
-`package.json` selects a published copy of the complete section. The
-`v2026.12.12` source for the restored item entries has the same headings as
-their original release tags. Verify both the heading and the ordered bullet
-list before adding another override.
+`package.json` accepts a tag string to select a complete published section.
+Use `{ "restoreMissingEntriesFrom": "v2026.12.12" }` to recover missing bullets
+while keeping the current published heading and entries. Presets uses this
+form for 2026.8.31, 2026.7.23, and 2026.5.28. Compare the resulting bullet order
+and heading against the source and current npm artifacts, and check for entries
+that differ only in Markdown backslash escaping. The published generator can
+duplicate these entries. Restoring pm-14it in 2026.6.3 awaits
+[pm-changelog#562](https://github.com/unbraind/pm-changelog/issues/562).
 Record a delivered adapter mitigation on its package-owned item.
 
 PR #170 delivered the adapter changes with the typed parameter feature. That

@@ -473,6 +473,10 @@ No changes.
 
 - The release changelog remained Unreleased after the release tag was created ([pm-70um](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-70um.toon))
 
+### Closed
+
+- Closed: The release changelog remained Unreleased after the release tag was created ([pm-70um](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-70um.toon))
+
 ## 2026.8.29 - 2026-08-29
 
 ### Fixed
@@ -615,6 +619,10 @@ No changes.
 ### Other
 
 - Adopt pm field-aware merge driver for multi-agent branch-merge safety ([pm-8mdk](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/chores/pm-8mdk.toon))
+
+### Closed
+
+- Closed: Recommend pm merge reconcile (2026.7.22) over raw history-repair in Multi-agent merge safety docs ([pm-jau2](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-jau2.toon))
 
 ## 2026.7.22 - 2026-07-22
 
@@ -768,3 +776,8 @@ single `pm-presets` package:
 - **open-source** (`pm oss-setup`) — issue triage and contributor-friendly templates for OSS maintainers
 - **software-sprint** (`pm sprint-setup`) — sprint-based team workflow with epics, features, tasks, and bugs
 - **startup-roadmap** (`pm roadmap-setup`) — investor-grade milestones and quarterly planning for startups
+
+### Other
+
+- Initial release: consolidate 5 pm-preset-\* packages into pm-presets ([pm-h9u0](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/tasks/pm-h9u0.toon))
+
