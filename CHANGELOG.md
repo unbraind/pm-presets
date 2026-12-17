@@ -473,10 +473,6 @@ No changes.
 
 - The release changelog remained Unreleased after the release tag was created ([pm-70um](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-70um.toon))
 
-### Closed
-
-- Closed: The release changelog remained Unreleased after the release tag was created ([pm-70um](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-70um.toon))
-
 ## 2026.8.29 - 2026-08-29
 
 ### Fixed
@@ -619,10 +615,6 @@ No changes.
 ### Other
 
 - Adopt pm field-aware merge driver for multi-agent branch-merge safety ([pm-8mdk](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/chores/pm-8mdk.toon))
-
-### Closed
-
-- Closed: Recommend pm merge reconcile (2026.7.22) over raw history-repair in Multi-agent merge safety docs ([pm-jau2](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-jau2.toon))
 
 ## 2026.7.22 - 2026-07-22
 
