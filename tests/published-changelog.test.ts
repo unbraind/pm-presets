@@ -21,7 +21,7 @@ function committedChangelog(revision: string): string {
 function releaseSections(markdown: string): Map<string, string> {
   const sections = new Map<string, string>();
   for (const section of markdown.split(/(?=^## )/mu)) {
-    const version = /^## (\d{4}\.\d+\.\d+(?:-\d+)?)(?= |\n)/u.exec(section)?.[1];
+    const version = /^## (Unreleased|\d{4}\.\d+\.\d+(?:-\d+)?)(?= |\n)/u.exec(section)?.[1];
     if (version) sections.set(version, section);
   }
   return sections;
@@ -50,8 +50,6 @@ for (const [version, tag] of restoredReleases) {
 const additiveReleases = [
   ["2026.8.31", 1],
   ["2026.7.23", 1],
-  ["2026.6.3", 4],
-  ["2026.6.1", 1],
   ["2026.5.28", 1],
 ] as const;
 const additiveVersions = new Set<string>(additiveReleases.map(([version]) => version));
@@ -127,6 +125,20 @@ test("keep both recent publications' headings and bullets and leave other sectio
   for (const [version, section] of december17) {
     if (!additiveVersions.has(version)) assert.equal(changelog.get(version), section, version);
   }
+});
+
+test("no release section repeats a bullet after removing CommonMark punctuation escapes", () => {
+  const duplicates: string[] = [];
+  for (const version of changelog.keys()) {
+    const seen = new Set<string>();
+    for (const bullet of releaseSection(changelog, version).bullets) {
+      // CommonMark permits backslash escapes for ASCII punctuation only.
+      const normalized = bullet.replace(/\\([\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e])/gu, "$1");
+      if (seen.has(normalized)) duplicates.push(`${version}: ${normalized}`);
+      seen.add(normalized);
+    }
+  }
+  assert.deepEqual(duplicates, []);
 });
 
 test("full-history generation reproduces the published sections with the configured overrides", () => {
