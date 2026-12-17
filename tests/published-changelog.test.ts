@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { spawnCloseoutTool } from "./fixtures/closeout-spawn.ts";
 
 const restoredReleases = [
   ["2026.11.10", "v2026.11.10"],
@@ -46,10 +47,18 @@ for (const [version, tag] of restoredReleases) {
   });
 }
 
+const additiveReleases = [
+  ["2026.8.31", 1],
+  ["2026.7.23", 1],
+  ["2026.6.3", 4],
+  ["2026.6.1", 1],
+  ["2026.5.28", 1],
+] as const;
+const additiveVersions = new Set<string>(additiveReleases.map(([version]) => version));
 
 // The v2026.12.15 tag and npm package shipped the same changelog.
 test("keep the other published sections and every 2026.12.15 bullet", () => {
-  const restored = new Set<string>(restoredReleases.map(([version]) => version));
+  const restored = new Set([...restoredReleases.map(([version]) => version), ...additiveVersions]);
   const baseline = releaseSections(taggedChangelog("v2026.12.15"));
   for (const [version, section] of baseline) {
     if (!restored.has(version)) {
@@ -62,5 +71,73 @@ test("keep the other published sections and every 2026.12.15 bullet", () => {
       assert.notEqual(index, -1, `${version} lost ${bullet}`);
       remaining.splice(index, 1);
     }
+  }
+});
+
+// The release tags match the changelogs independently extracted from npm.
+const december16 = releaseSections(taggedChangelog("v2026.12.16"));
+const december17 = releaseSections(taggedChangelog("v2026.12.17"));
+
+/** Return restored bullets in file order while requiring the baseline as a subsequence. */
+function addedBullets(actual: string[], baseline: string[], version: string): string[] {
+  let retained = 0;
+  const added = actual.filter((bullet) => {
+    if (bullet !== baseline[retained]) return true;
+    retained += 1;
+    return false;
+  });
+  assert.equal(retained, baseline.length, `${version} lost or reordered a published bullet`);
+  return added;
+}
+
+/** Find the subsection heading immediately before an exact published bullet. */
+function bulletSubsection(sections: Map<string, string>, version: string, bullet: string): string | undefined {
+  const lines = sections.get(version)?.split("\n") ?? [];
+  const index = lines.indexOf(bullet);
+  assert.notEqual(index, -1, version);
+  return lines.slice(0, index).reverse().find((line) => line.startsWith("### "));
+}
+
+for (const [version, count] of additiveReleases) {
+  test(`additively restore the ${version} published bullets in source order`, () => {
+    const before = releaseSection(december17, version);
+    const source = releaseSection(correctionSource, version);
+    const expected = source.bullets.filter((bullet) => !before.bullets.includes(bullet));
+    assert.equal(expected.length, count);
+    const actual = releaseSection(changelog, version);
+    const added = addedBullets(actual.bullets, before.bullets, version);
+    assert.deepEqual(added, expected);
+    for (const bullet of added) {
+      assert.equal(bulletSubsection(changelog, version, bullet), bulletSubsection(correctionSource, version, bullet));
+    }
+  });
+}
+
+test("keep both recent publications' headings and bullets and leave other sections intact", () => {
+  for (const baseline of [december16, december17]) {
+    for (const version of baseline.keys()) {
+      const actual = releaseSection(changelog, version);
+      const before = releaseSection(baseline, version);
+      assert.equal(actual.heading, before.heading, version);
+      addedBullets(actual.bullets, before.bullets, version);
+    }
+  }
+  for (const [version, section] of december17) {
+    if (!additiveVersions.has(version)) assert.equal(changelog.get(version), section, version);
+  }
+});
+
+test("full-history generation reproduces the published sections with the configured overrides", () => {
+  const preview = spawnCloseoutTool("npm", [
+    "run", "--silent", "changelog:full", "--", "--check-preview", "--json", "--no-verify-remote-release-tags",
+  ], {
+    encoding: "utf8",
+    env: { ...process.env, PM_TELEMETRY_DISABLED: "1", PM_SENTRY_DISABLED: "1" },
+  });
+  assert.equal(preview.status, 0, preview.error?.message ?? preview.stderr);
+  const { markdown } = JSON.parse(preview.stdout) as { markdown: string };
+  const result = releaseSections(markdown);
+  for (const version of december17.keys()) {
+    assert.equal(result.get(version), changelog.get(version), version);
   }
 });
