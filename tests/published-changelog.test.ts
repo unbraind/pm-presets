@@ -47,9 +47,9 @@ for (const [version, tag] of restoredReleases) {
   });
 }
 
+// 2026.8.31 (pm-70um) and 2026.7.23 (pm-jau2) are not restored: later releases publish those items with reworded
+// bullets, so restoring the v2026.12.12 wording listed each item twice (pm-presets#311).
 const additiveReleases = [
-  ["2026.8.31", 1],
-  ["2026.7.23", 1],
   ["2026.5.28", 1],
 ] as const;
 const additiveVersions = new Set<string>(additiveReleases.map(([version]) => version));
@@ -136,6 +136,20 @@ test("no release section repeats a bullet after removing CommonMark punctuation 
       const normalized = bullet.replace(/\\([\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e])/gu, "$1");
       if (seen.has(normalized)) duplicates.push(`${version}: ${normalized}`);
       seen.add(normalized);
+    }
+  }
+  assert.deepEqual(duplicates, []);
+});
+
+test("no release section lists the same linked item twice", () => {
+  const duplicates: string[] = [];
+  for (const version of changelog.keys()) {
+    const seen = new Set<string>();
+    for (const bullet of releaseSection(changelog, version).bullets) {
+      for (const [, item] of bullet.matchAll(/\[(pm-[a-z0-9]+)\]\(/gu)) {
+        if (seen.has(item)) duplicates.push(`${version}: ${item}`);
+        seen.add(item);
+      }
     }
   }
   assert.deepEqual(duplicates, []);
