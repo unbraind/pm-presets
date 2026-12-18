@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026.12.18 - 2026-12-18
+
+### Dependencies
+
+- Bump pm-ops ([#316](https://github.com/unbraind/pm-presets/pull/316))
+- Bump unbraind/pm-ops/.github/workflows/daily-release.yml ([#315](https://github.com/unbraind/pm-presets/pull/315))
+- Bump the pm-github-workflows group with 2 updates ([#314](https://github.com/unbraind/pm-presets/pull/314))
+
 ## 2026.12.17 - 2026-12-17
 
 ### Dependencies
