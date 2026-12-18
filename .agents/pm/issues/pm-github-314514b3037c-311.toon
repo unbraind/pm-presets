@@ -1,0 +1,25 @@
+id: pm-github-314514b3037c-311
+title: Review existing linked-item pairs in the 2026.8.31 and 2026.7.23 changelog sections
+description: "GH issue #311: https://github.com/unbraind/pm-presets/issues/311 · author @unbraind · state reason completed · created 2026-12-17T11:13:12Z · updated 2026-12-17T12:52:00Z"
+type: Issue
+status: closed
+priority: 2
+tags[2]: "gh:unbraind/pm-presets#311","github_author:unbraind"
+created_at: "2026-12-17T11:13:12Z"
+updated_at: "2026-12-18T11:03:44.004Z"
+closed_at: "2026-12-17T12:52:00Z"
+completed_at: "2026-12-17T12:52:00Z"
+author: pm-github
+release: v2026.12.18
+close_reason: "Closed on GitHub as completed on 2026-12-17T12:52:00Z; closing PR https://github.com/unbraind/pm-presets/pull/312 (\"Stop listing pm-70um and pm-jau2 twice in the published changelog\")"
+github_close_reason: "Closed on GitHub as completed on 2026-12-17T12:52:00Z; closing PR https://github.com/unbraind/pm-presets/pull/312 (\"Stop listing pm-70um and pm-jau2 twice in the published changelog\")"
+github_closed_at: "2026-12-17T12:52:00Z"
+github_created_at: "2026-12-17T11:13:12Z"
+github_link_only: false
+github_number: 311
+github_release: v2026.12.18
+github_state: closed
+github_state_reason: completed
+github_updated_at: "2026-12-17T12:52:00Z"
+github_url: "https://github.com/unbraind/pm-presets/issues/311"
+body: "Presets main after #309 contains two existing pairs of changelog bullets for the same linked item. In each pair, the latest release tag contains the Fixed bullet and the v2026.12.12 additive source supplies the Closed bullet.\n\n| Release section | Item |\n| --- | --- |\n| 2026.8.31 | pm-70um |\n| 2026.7.23 | pm-jau2 |\n\nThe generator fix in unbraind/pm-changelog#562 preserves both pairs as committed history. This issue tracks the downstream decision about whether to retain or reconcile those pairs when Presets adopts the updated generator. Keep the published release headings and verify any reconciliation against both tag copies.\n\n[#303](https://github.com/unbraind/pm-presets/issues/303) tracks the missing Presets bullets, including pm-14it in 2026.6.3. The 2026.6.1 source override is redundant once the generator recognizes the existing escaped spelling."
