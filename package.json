@@ -74,7 +74,7 @@
     "@unbrained/pm-cli": "2026.12.12",
     "eslint": "10.17.0",
     "jscpd": "5.4.3",
-    "pm-changelog": "2026.12.17",
+    "pm-changelog": "2026.12.18",
     "pm-ops": "2026.12.14",
     "typescript": "^7.0.2",
     "yaml": "2.9.1"
@@ -201,6 +201,9 @@
       "2026.7.10-1": "v2026.12.12",
       "2026.6.13": "v2026.12.12",
       "2026.5.28": {
+        "restoreMissingEntriesFrom": "v2026.12.12"
+      },
+      "2026.6.3": {
         "restoreMissingEntriesFrom": "v2026.12.12"
       }
     }

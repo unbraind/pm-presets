@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Closed
+
+- Closed: Review existing linked-item pairs in the 2026.8.31 and 2026.7.23 changelog sections ([pm-github-314514b3037c-311](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-311.toon))
+
 ## 2026.12.18 - 2026-12-18
 
 ### Dependencies
@@ -731,6 +737,7 @@ No changes.
 
 ### Added
 
+- Add unified presets list/apply + kanban preset + registerItemTypes ([pm-14it](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/features/pm-14it.toon))
 - Enrich presets list output + add --json; document apply idempotency ([pm-g9oh](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/tasks/pm-g9oh.toon))
 
 ### Other

@@ -49,8 +49,10 @@ for (const [version, tag] of restoredReleases) {
 
 // 2026.8.31 (pm-70um) and 2026.7.23 (pm-jau2) are not restored: later releases publish those items with reworded
 // bullets, so restoring the v2026.12.12 wording listed each item twice (pm-presets#311).
+// 2026.6.3 restores pm-14it (pm-presets#303); its other v2026.12.12 bullets were republished with escaped parentheses.
 const additiveReleases = [
   ["2026.5.28", 1],
+  ["2026.6.3", 1],
 ] as const;
 const additiveVersions = new Set<string>(additiveReleases.map(([version]) => version));
 
@@ -78,6 +80,11 @@ const december17Publication = { tag: "v2026.12.17", commit: "c2210feade671c609ae
 const december16 = releaseSections(committedChangelog(december16Publication.commit));
 const december17 = releaseSections(committedChangelog(december17Publication.commit));
 
+/** Remove CommonMark backslash escapes, which are permitted for ASCII punctuation only. */
+function withoutEscapes(bullet: string): string {
+  return bullet.replace(/\\([\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e])/gu, "$1");
+}
+
 /** Return restored bullets in file order while requiring the baseline as a subsequence. */
 function addedBullets(actual: string[], baseline: string[], version: string): string[] {
   let retained = 0;
@@ -102,7 +109,9 @@ for (const [version, count] of additiveReleases) {
   test(`additively restore the ${version} published bullets in source order`, () => {
     const before = releaseSection(december17, version);
     const source = releaseSection(correctionSource, version);
-    const expected = source.bullets.filter((bullet) => !before.bullets.includes(bullet));
+    // A bullet republished with different escaping is the same entry, not one to restore (pm-changelog#562).
+    const published = new Set(before.bullets.map(withoutEscapes));
+    const expected = source.bullets.filter((bullet) => !published.has(withoutEscapes(bullet)));
     assert.equal(expected.length, count);
     const actual = releaseSection(changelog, version);
     const added = addedBullets(actual.bullets, before.bullets, version);
@@ -141,9 +150,7 @@ function repeatedWithinSections(keysOf: (bullet: string) => string[]): string[] 
 }
 
 test("no release section repeats a bullet after removing CommonMark punctuation escapes", () => {
-  // CommonMark permits backslash escapes for ASCII punctuation only.
-  const unescaped = (bullet: string) => [bullet.replace(/\\([\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e])/gu, "$1")];
-  assert.deepEqual(repeatedWithinSections(unescaped), []);
+  assert.deepEqual(repeatedWithinSections((bullet) => [withoutEscapes(bullet)]), []);
 });
 
 // A later release can publish an item with reworded text; restoring the old wording would list it twice (#311).
