@@ -1,10 +1,15 @@
 # Changelog
 
-## Unreleased
+## 2026.12.19 - 2026-12-19
 
 ### Closed
 
 - Closed: Review existing linked-item pairs in the 2026.8.31 and 2026.7.23 changelog sections ([pm-github-314514b3037c-311](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-311.toon))
+
+### Dependencies
+
+- Bump @babel/eslint-parser ([#321](https://github.com/unbraind/pm-presets/pull/321))
+- Bump the pm-toolchain group with 2 updates ([#320](https://github.com/unbraind/pm-presets/pull/320))
 
 ## 2026.12.18 - 2026-12-18
 
