@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026.12.20 - 2026-12-20
+
+### Fixed
+
+- Restore published item bullets dropped since 2026.12.13 ([pm-github-314514b3037c-303](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-github-314514b3037c-303.toon))
+
 ## 2026.12.19 - 2026-12-19
 
 ### Closed
