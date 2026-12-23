@@ -110,10 +110,14 @@ jobs:
 
       - name: Engines floor tests
         if: steps.changes.outputs.code == 'true' && matrix.node-version == 22
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: npm test
 
       - name: Quick npm release gate
         if: steps.changes.outputs.code == 'true' && matrix.node-version == 26
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: npm run release:check
 
       # Packed tests execute installed artifacts under Bun, but do not exercise
@@ -181,8 +185,12 @@ jobs:
 
       - name: Exercise the real Windows command parser
         if: steps.changes.outputs.code == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: node --test tests/windows-prepare.integration.ts
 
       - name: Verify Windows closeout npm launcher and behavioral revert
         if: steps.changes.outputs.code == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: node --test --test-concurrency=1 tests/windows-closeout.integration.ts tests/closeout-history.test.ts tests/closeout-spawn.test.ts tests/tool-config.test.ts
