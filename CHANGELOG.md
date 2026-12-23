@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.12.23 - 2026-12-23
+
+### Dependencies
+
+- Bump the pm-toolchain group with 2 updates ([#332](https://github.com/unbraind/pm-presets/pull/332))
+- Bump the codeql-action group with 2 updates ([#313](https://github.com/unbraind/pm-presets/pull/313))
+
 ## 2026.12.22 - 2026-12-22
 
 ### Dependencies
