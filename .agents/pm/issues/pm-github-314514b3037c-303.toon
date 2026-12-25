@@ -6,11 +6,11 @@ status: closed
 priority: 2
 tags[2]: "gh:unbraind/pm-presets#303","github_author:unbraind"
 created_at: "2026-12-16T04:52:19Z"
-updated_at: "2026-12-21T11:47:13.044Z"
+updated_at: "2026-12-25T11:34:18.764Z"
 closed_at: "2026-12-18T14:05:30Z"
 completed_at: "2026-12-18T14:05:30Z"
 author: pm-github
-release: v2026.12.19
+release: v2026.12.20
 comments[18]{created_at,author,text}:
   "2026-12-16T06:04:44.335Z",codex-agent,"Reproduced against the npm 2026.12.12 and 2026.12.15 archives. Main is byte-identical to the 2026.12.15 changelog. All fourteen target lines differ or are absent. Exact 2026.12.12 equality would replace six 2026.12.15 lines with older wording and remove the five inaugural preset descriptions in 2026.5.28. The v2026.12.12 source also changes the inaugural heading, and no existing tag supplies both the current heading and the restored body. Preparing the compatible sections while the conflicting criteria are clarified."
   "2026-12-16T06:08:37.530Z",codex-agent,"Per-section npm 2026.12.12 ordered-bullet comparison (main to head, expected): 2026.11.10 4 to 7, expected 7, restores pm-b86q and pm-xm9t plus the baseline line for issue 194, whose 2026.12.13 occurrence stays byte-identical. 2026.7.27 2 to 3, expected 3, pm-i03k. 2026.7.26 1 to 2, expected 2, pm-yg8d. 2026.7.10-1 1 to 2, expected 2, pm-0y8x. 2026.6.13 1 to 2, expected 2, pm-mpyn. The v2026.12.12 tag holds the exact artifact sections with the own-tag headings for these five releases. All 185 bullets from npm 2026.12.15 stay in their published sections. The other 88 published sections match main byte-for-byte."
@@ -45,7 +45,7 @@ github_closed_at: "2026-12-18T14:05:30Z"
 github_created_at: "2026-12-16T04:52:19Z"
 github_link_only: false
 github_number: 303
-github_release: v2026.12.19
+github_release: v2026.12.20
 github_state: closed
 github_state_reason: completed
 github_updated_at: "2026-12-20T12:47:05Z"
