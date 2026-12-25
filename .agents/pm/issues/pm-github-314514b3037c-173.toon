@@ -6,18 +6,18 @@ status: closed
 priority: 2
 tags[2]: "gh:unbraind/pm-presets#173","github_author:unbraind"
 created_at: "2026-10-28T00:05:23Z"
-updated_at: "2026-12-11T20:47:55.499Z"
+updated_at: "2026-12-25T11:34:17.642Z"
 closed_at: "2026-10-29T18:22:35Z"
 completed_at: "2026-10-29T18:22:35Z"
 author: pm-github
-release: v2026.10.30
+release: v2026.12.13
 close_reason: "Closed on GitHub as completed on 2026-10-29T18:22:35Z"
 github_close_reason: "Closed on GitHub as completed on 2026-10-29T18:22:35Z"
 github_closed_at: "2026-10-29T18:22:35Z"
 github_created_at: "2026-10-28T00:05:23Z"
 github_link_only: false
 github_number: 173
-github_release: v2026.10.30
+github_release: v2026.12.13
 github_state: closed
 github_state_reason: completed
 github_updated_at: "2026-10-29T18:22:35Z"

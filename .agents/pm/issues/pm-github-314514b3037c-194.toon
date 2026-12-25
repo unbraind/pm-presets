@@ -6,11 +6,11 @@ status: closed
 priority: 2
 tags[2]: "gh:unbraind/pm-presets#194","github_author:unbraind"
 created_at: "2026-11-03T20:07:52Z"
-updated_at: "2026-12-11T20:47:56.775Z"
+updated_at: "2026-12-25T11:34:17.901Z"
 closed_at: "2026-11-09T18:42:52Z"
 completed_at: "2026-11-09T18:42:52Z"
 author: pm-github
-release: v2026.11.10
+release: v2026.12.13
 dependencies[1]{id,kind,created_at,author,source_kind,author_source}:
   pm-b86q,related,"2026-12-11T20:47:56.760Z",pm-github,"cli:update:dep",detected
 close_reason: "Closed on GitHub as completed on 2026-11-09T18:42:52Z; closing PR https://github.com/unbraind/pm-presets/pull/203 (\"Fix deterministic diff coverage and upstream closeout attribution\")"
@@ -19,7 +19,7 @@ github_closed_at: "2026-11-09T18:42:52Z"
 github_created_at: "2026-11-03T20:07:52Z"
 github_link_only: false
 github_number: 194
-github_release: v2026.11.10
+github_release: v2026.12.13
 github_state: closed
 github_state_reason: completed
 github_updated_at: "2026-11-09T18:42:52Z"
