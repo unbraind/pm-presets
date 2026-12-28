@@ -81,8 +81,11 @@ export function readPresetFile(file) {
 export function withStoredTimes(templates, present = {}) {
     return Object.fromEntries(Object.entries(templates).map(([name, document]) => {
         const stored = Object.hasOwn(present, name) ? present[name] : undefined;
-        const usable = isRecord(stored) && typeof stored.created_at === "string" && typeof stored.updated_at === "string" && artifactValuesEqual(stored.options, document.options);
-        return [name, usable ? { ...document, created_at: stored.created_at, updated_at: stored.updated_at } : document];
+        if (!isRecord(stored) || !artifactValuesEqual(stored.options, document.options))
+            return [name, document];
+        // A damaged template can lack a time; the other one still counts.
+        const times = Object.fromEntries(["created_at", "updated_at"].filter((key) => typeof stored[key] === "string").map((key) => [key, stored[key]]));
+        return [name, { ...document, ...times }];
     }));
 }
 //# sourceMappingURL=preset-file.js.map

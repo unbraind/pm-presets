@@ -70,7 +70,10 @@ test("a customized setup keeps its changes, and what a preset does not own stays
   // Without a time the stored template is damaged, and --force repairs it.
   writeFileSync(review, readFileSync(review, "utf8").replace(/"updated_at": *"[^"]*",?/, ""));
   await assert.rejects(run(to, "apply", [], { file }), { code: "stale_artifacts" });
+  const created = '"created_at": "2026-01-05T00:00:00.000Z"';
+  writeFileSync(review, readFileSync(review, "utf8").replace(/"created_at": *"[^"]*"/, created));
   await run(to, "apply", [], { file, force: true });
+  assert.ok(readFileSync(review, "utf8").includes(created), "the time that is there stays");
   assert.equal((await run(to, "diff", [], { file, strict: true }) as PresetDiff).inSync, true);
 });
 
