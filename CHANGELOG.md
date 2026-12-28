@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Use an exported setup in another workspace ([pm-apply-exported-preset](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/features/pm-apply-exported-preset.toon))
+
 ## 2026.12.28 - 2026-12-28
 
 ### Other

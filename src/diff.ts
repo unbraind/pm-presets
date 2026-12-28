@@ -272,21 +272,8 @@ function containsSecretValue(value: unknown, secrets: readonly string[]): boolea
   return false;
 }
 
-/** Read the workspace snapshot from disk (the only impure part). */
-export async function readWorkspaceSnapshot(pmDir: string, client?: PmClient): Promise<WorkspaceSnapshot> {
-  const settingsPath = path.join(pmDir, "settings.json");
-  let settings: JsonObject | undefined;
-  if (fs.existsSync(settingsPath)) {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(settingsPath, "utf8")) as unknown;
-      if (isJsonObject(parsed)) {
-        settings = parsed;
-      }
-    } catch {
-      settings = undefined;
-    }
-  }
-
+/** Read the templates of a workspace, and nothing else of it. An unreadable one has no document, so it equals no other. */
+export function readStoredTemplates(pmDir: string): { templateNames: string[]; templateDocuments: Record<string, unknown> } {
   const templatesDir = path.join(pmDir, "templates");
   let templateNames: string[] = [];
   if (fs.existsSync(templatesDir)) {
@@ -302,6 +289,25 @@ export async function readWorkspaceSnapshot(pmDir: string, client?: PmClient): P
     try { return [filename, JSON.parse(fs.readFileSync(path.join(templatesDir, filename), "utf8"))]; }
     catch { return [filename, undefined]; }
   }));
+  return { templateNames, templateDocuments };
+}
+
+/** Read the workspace snapshot from disk (the only impure part). */
+export async function readWorkspaceSnapshot(pmDir: string, client?: PmClient): Promise<WorkspaceSnapshot> {
+  const settingsPath = path.join(pmDir, "settings.json");
+  let settings: JsonObject | undefined;
+  if (fs.existsSync(settingsPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(settingsPath, "utf8")) as unknown;
+      if (isJsonObject(parsed)) {
+        settings = parsed;
+      }
+    } catch {
+      settings = undefined;
+    }
+  }
+
+  const { templateNames, templateDocuments } = readStoredTemplates(pmDir);
   const records = ownArtifact(settings, "preset_artifacts");
   const artifactErrors: string[] = [], ids: string[] = [];
   if (records !== undefined) {
