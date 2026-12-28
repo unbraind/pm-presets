@@ -2,12 +2,18 @@ id: pm-presets-identity-unbrained
 title: Use the unbrained commit identity
 description: "Apply the 2026-11-19 owner decision to tracked fixtures, documentation, and PM history. Verify identity mapping and package gates."
 type: Chore
-status: open
+status: closed
 priority: 2
 tags: []
 created_at: "2026-11-19T11:33:58.709Z"
-updated_at: "2026-11-19T11:56:59.047Z"
+updated_at: "2026-12-28T19:15:00.416Z"
+closed_at: "2026-12-28T19:15:00.400Z"
+completed_at: "2026-11-19T14:27:05.000Z"
 author: codex-sol
+release: v2026.11.20
+resolution: "The owner-approved name was applied to commit attribution, and the package recorded its identity checks."
+expected_result: The acceptance criteria of this item are met on main.
+actual_result: "Checked on main on 2026-12-23: .mailmap:1; .agents/pm/chores/pm-presets-identity-unbrained.toon"
 comments[2]{created_at,author,text}:
   "2026-11-19T11:34:09.594Z",codex-sol,The owner selected unbrained as the fleet commit name and retained the existing noreply address. Verify package checks and reseal affected PM histories.
   "2026-11-19T11:56:56.111Z",codex-sol,"Local tests, typecheck, tracker health, and changelog checks completed. History redaction verified for 1 items with zero hash mismatches. Historical Git attribution matched per commit after mapping 9 approved-address records to the fleet name. Legacy attribution on another address is recorded as a follow-up because a published mapping would require adding that address to the repository."
@@ -17,4 +23,5 @@ files[2]{path,scope}:
 tests[2]{command,scope,timeout_seconds,provenance{author,created_at,source_kind,source_ref}}:
   npm run typecheck,project,600,codex-sol,"2026-11-19T11:52:11.716Z",local_mutation,chore/commit-identity-unbrained
   node --test --test-concurrency=2 tests/closeout-history.test.ts tests/identity-audit.test.ts,project,600,codex-sol,"2026-11-19T11:52:34.598Z",local_mutation,chore/commit-identity-unbrained
+close_reason: "The owner-approved name was applied to commit attribution, and the package recorded its identity checks."
 body: ""

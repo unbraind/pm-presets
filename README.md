@@ -7,7 +7,7 @@ All 7 official [pm-cli](https://github.com/unbraind/pm-cli) workspace presets in
 Install once, get all preset setup commands:
 
 ```bash
-pm install github.com/unbraind/pm-presets --project
+pm package install github.com/unbraind/pm-presets --project
 ```
 
 ## Available Presets
@@ -472,7 +472,7 @@ entries shown by `pm package list --project` and install `pm-presets` instead:
 ```bash
 pm package list --project
 pm package uninstall <legacy-preset-package> --project
-pm install github.com/unbraind/pm-presets --project
+pm package install github.com/unbraind/pm-presets --project
 ```
 
 The preset commands are identical — only the package name changed.
