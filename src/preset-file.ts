@@ -24,6 +24,9 @@ export interface PresetFile {
   ignoredSettings: string[];
 }
 
+/** What a template can hold; pm refuses to load any other value. */
+const isOptionValue = (value: unknown): boolean => typeof value === "string" || Array.isArray(value) && value.every((entry) => typeof entry === "string");
+
 /** Whether a value is a plain JSON object. */
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -51,15 +54,35 @@ export function readPresetFile(file: string): PresetFile {
     || !Array.isArray(templates) || !templates.every((template) => isRecord(template) && typeof template.name === "string" && isRecord(template.options))) {
     return refuse(file, "id, displayName, settings.id_prefix or templates are missing or have another type");
   }
+  if (!(templates as ExportedPreset["templates"]).every(({ options }) => Object.values(options).every(isOptionValue))) return refuse(file, "a template option is neither text nor a list of texts");
   const documents = (templates as ExportedPreset["templates"]).map(({ name, options }) => storedTemplate(name, options));
-  if (new Set(documents.map(({ name }) => name)).size !== documents.length) return refuse(file, "two templates have the same name");
+  // Some file systems do not tell "Review" and "review" apart.
+  if (new Set(documents.map(({ name }) => name.toLowerCase())).size !== documents.length) return refuse(file, "two templates have the same name");
   const patch = Object.fromEntries(OWNED_SETTINGS.filter((key) => Object.hasOwn(settings, key)).map((key) => [key, settings[key]])) as unknown as PresetSettingsPatch;
   return {
     definition: {
-      // The union names the bundled presets. This id only labels the output; it selects no handler and no starter items.
-      id: id.trim() as PresetDefinition["id"], displayName, description: `Exported preset from ${file}`, command: "presets apply --file", idPrefix: settings.id_prefix, governance: "custom",
+      // The union names the bundled presets. This id only labels the output, and the prefix keeps it apart from a bundled
+      // preset of the same name, whose starter items the workspace may have.
+      id: `file:${id.trim()}` as PresetDefinition["id"], displayName, description: `Exported preset from ${file}`, command: "presets apply --file", idPrefix: settings.id_prefix, governance: "custom",
       settings: patch, templates: documents.map(projectTemplateView), templateDocuments: Object.fromEntries(documents.map((document) => [`${document.name}.json`, document])), itemTypes: [], parameters: [],
     },
     ignoredSettings: Object.keys(settings).filter((key) => !(OWNED_SETTINGS as readonly string[]).includes(key)).sort(),
   };
+}
+
+/**
+ * Give the templates of a preset file the times that the workspace has for them.
+ *
+ * An export does not have the times when a template was written, so they say
+ * nothing about a difference.
+ *
+ * @param templates - The templates of the file.
+ * @param present - The stored templates of the workspace by file name.
+ * @returns The templates for a comparison.
+ */
+export function withStoredTimes(templates: PresetTemplateMap, present: Readonly<Record<string, unknown>> = {}): PresetTemplateMap {
+  return Object.fromEntries(Object.entries(templates).map(([name, document]) => {
+    const stored = Object.hasOwn(present, name) ? present[name] : undefined;
+    return [name, isRecord(stored) ? { ...document, created_at: stored.created_at, updated_at: stored.updated_at } as typeof document : document];
+  }));
 }

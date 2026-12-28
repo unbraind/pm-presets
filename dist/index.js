@@ -36,7 +36,7 @@ import { registerStackCommand } from "./stack-command.js";
 import { registerUpgradeCommands } from "./upgrade-command.js";
 import { buildListRows, requirePresetDefinition, requireValidPresets, validateAllPresets, } from "./catalog.js";
 import { computeParameterizedDiff, readWorkspaceSnapshot } from "./diff.js";
-import { readPresetFile } from "./preset-file.js";
+import { readPresetFile, withStoredTimes } from "./preset-file.js";
 import { buildExportedPreset, readWorkspaceSettings, readWorkspaceTemplates, } from "./export.js";
 import { parameterSafeApi } from "./command-errors.js";
 import { ParameterRefusal, parseParameterFlagEntries, readSuppliedParameterValues } from "./params.js";
@@ -217,6 +217,9 @@ const defineExtension = (module) => module;
 /** The file that --file names, or nothing for a bundled preset. Exactly one of both must be named. */
 function presetFileOption(ctx, presetId) {
     const file = readStringOption(ctx.options, "file");
+    // An empty value is a path that is missing, for example an unset variable in CI, and never the wish for a bundled preset.
+    if (file === undefined && ctx.options.file !== undefined)
+        throw new PresetError("--file needs the path of an exported preset.", 2);
     if ((file === undefined) === (presetId === undefined))
         throw new PresetError("Name either a preset id (see `pm presets list`) or a --file, and not both.", 2);
     return file === undefined ? undefined : readPresetFile(file);
@@ -225,8 +228,9 @@ function presetFileOption(ctx, presetId) {
 async function runPresetDiff(ctx, presetId) {
     const supplied = readSuppliedParameterValues(ctx.options);
     const exported = presetFileOption(ctx, presetId);
-    const definition = exported?.definition ?? requirePresetDefinition(presetId, supplied);
     const snapshot = await readWorkspaceSnapshot(resolvePmDir(ctx), ctx.sdk?.client);
+    const definition = exported ? { ...exported.definition, templateDocuments: withStoredTimes(exported.definition.templateDocuments, snapshot.templateDocuments) }
+        : requirePresetDefinition(presetId, supplied);
     const result = await computeParameterizedDiff(definition, exported ? [] : PRESET_PARAMETERS[definition.id], supplied, snapshot, { withSeeds: readBooleanOption(ctx.options, "withSeeds", "with-seeds"), prefix: readStringOption(ctx.options, "prefix"), replace: readBooleanOption(ctx.options, "replace") });
     const strict = readBooleanOption(ctx.options, "strict");
     if (strict && !result.inSync) {

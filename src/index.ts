@@ -45,7 +45,7 @@ import {
   validateAllPresets,
 } from "./catalog.ts";
 import { computeParameterizedDiff, readWorkspaceSnapshot } from "./diff.ts";
-import { readPresetFile, type PresetFile } from "./preset-file.ts";
+import { readPresetFile, withStoredTimes, type PresetFile } from "./preset-file.ts";
 import {
   buildExportedPreset,
   readWorkspaceSettings,
@@ -245,6 +245,8 @@ const defineExtension = <TModule extends ExtensionModule>(module: TModule): TMod
 /** The file that --file names, or nothing for a bundled preset. Exactly one of both must be named. */
 function presetFileOption(ctx: CommandHandlerContext, presetId: string | undefined): PresetFile | undefined {
   const file = readStringOption(ctx.options, "file");
+  // An empty value is a path that is missing, for example an unset variable in CI, and never the wish for a bundled preset.
+  if (file === undefined && ctx.options.file !== undefined) throw new PresetError("--file needs the path of an exported preset.", 2);
   if ((file === undefined) === (presetId === undefined)) throw new PresetError("Name either a preset id (see `pm presets list`) or a --file, and not both.", 2);
   return file === undefined ? undefined : readPresetFile(file);
 }
@@ -253,8 +255,9 @@ function presetFileOption(ctx: CommandHandlerContext, presetId: string | undefin
 async function runPresetDiff(ctx: CommandHandlerContext, presetId: string | undefined) {
   const supplied = readSuppliedParameterValues(ctx.options);
   const exported = presetFileOption(ctx, presetId);
-  const definition = exported?.definition ?? requirePresetDefinition(presetId, supplied);
   const snapshot = await readWorkspaceSnapshot(resolvePmDir(ctx), ctx.sdk?.client);
+  const definition = exported ? { ...exported.definition, templateDocuments: withStoredTimes(exported.definition.templateDocuments, snapshot.templateDocuments) }
+    : requirePresetDefinition(presetId, supplied);
   const result = await computeParameterizedDiff(definition, exported ? [] : PRESET_PARAMETERS[definition.id], supplied, snapshot, { withSeeds: readBooleanOption(ctx.options, "withSeeds", "with-seeds"), prefix: readStringOption(ctx.options, "prefix"), replace: readBooleanOption(ctx.options, "replace") });
   const strict = readBooleanOption(ctx.options, "strict");
   if (strict && !result.inSync) {
