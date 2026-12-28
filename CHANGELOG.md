@@ -6,6 +6,15 @@
 
 - Use an exported setup in another workspace ([pm-apply-exported-preset](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/features/pm-apply-exported-preset.toon))
 
+### Other
+
+- Adopt the released reusable Daily Release caller ([pm-presets-release-caller-rollout](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/tasks/pm-presets-release-caller-rollout.toon)) (recorded late, declared release v2026.11.15)
+- Use the unbrained commit identity ([pm-presets-identity-unbrained](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/chores/pm-presets-identity-unbrained.toon)) (recorded late, declared release v2026.11.20)
+
+### Dependencies
+
+- Bump the pm-toolchain group with 3 updates ([#347](https://github.com/unbraind/pm-presets/pull/347))
+
 ## 2026.12.28 - 2026-12-28
 
 ### Other

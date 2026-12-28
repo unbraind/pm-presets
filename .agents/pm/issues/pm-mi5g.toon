@@ -2,12 +2,19 @@ id: pm-mi5g
 title: Verify host create template option fidelity at runtime handoff
 description: "Track the host runtime result normalizer and create-default merger as a separate own-option fidelity boundary. Verify actual CLI create with JSON and TOON on a non-Git tracker, including explicit option and unset precedence. Attach the host revision and results to pm-7km8."
 type: Issue
-status: open
+status: closed
 priority: 2
 tags[5]: "gh:unbraind/pm-presets#259",host-sdk,templates,upstream,"upstream:unresolved"
 created_at: "2026-12-01T05:55:45.551Z"
-updated_at: "2026-12-08T17:31:11.032Z"
+updated_at: "2026-12-28T19:15:08.806Z"
+closed_at: "2026-12-28T19:15:08.775Z"
+completed_at: "2026-12-08T17:40:44.000Z"
 author: codex-agent
+release: v2026.12.09
+repro_steps: Recorded in the description of this item when it was created.
+resolution: "Duplicate of pm-github-314514b3037c-259, which the changelog already lists. Real JSON and TOON creates verified template defaults, explicit overrides and unset behavior on the pinned host."
+expected_result: The acceptance criteria of this item are met on main.
+actual_result: "Checked on main on 2026-12-23: tests/template-create-cli.test.ts:71; .agents/pm/issues/pm-mi5g.toon; .agents/pm/issues/pm-7km8.toon"
 comments[4]{created_at,author,text}:
   "2026-12-08T16:57:29.701Z",codex-sol,Testing the installed 2026.11.30 host on a non-Git tracker from the active template handler through create defaults and persistence. Parser and save-path work stays with #253.
   "2026-12-08T16:58:40.259Z",codex-sol,"The 2026.11.30 dist still copies into ordinary objects with indexed assignment. Independent calls to the installed normalizer and merger both lose the own __proto__ string while preserving constructor, prototype, toString, hasOwnProperty and café. The installed preset adapter refuses the lossy stored projection through native create. Adding real CLI coverage for that refusal, supported defaults and precedence, and runtime validation. Host source tag v2026.11.30 resolves to 70d5f8eb54ee54714157d27d548c50c38de044d2."
@@ -15,4 +22,6 @@ comments[4]{created_at,author,text}:
   "2026-12-08T17:31:11.028Z",claude-orchestrator,"Correction to the previous comment: after --unset, a scalar (deadline) is removed from the saved item, while a list (tags) is saved as an empty list 'tags: []'. JSON output shows [], and TOON output omits the empty list. The regression now asserts the saved document directly."
 tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
   node --test tests/template-create-cli.test.ts,project,claude-orchestrator,"2026-12-08T17:25:20.596Z",local_mutation,test/host-template-fidelity-259
+close_reason: "Duplicate of pm-github-314514b3037c-259, which the changelog already lists. Real JSON and TOON creates verified template defaults, explicit overrides and unset behavior on the pinned host."
+duplicate_of: pm-github-314514b3037c-259
 body: ""
