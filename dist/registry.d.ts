@@ -53,5 +53,9 @@ export interface PresetDescriptor {
     /** Template names this preset installs (without .json extension) */
     templates: string[];
 }
+/**
+ * Every bundled preset with the command that installs it. Listing, lookup by id and validation all read it, so a preset
+ * missing here is invisible; an entry without raw exports makes listing fail.
+ */
 export declare const PRESET_REGISTRY: PresetDescriptor[];
 //# sourceMappingURL=registry.d.ts.map

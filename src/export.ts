@@ -36,6 +36,7 @@ export interface ExportedTemplate {
   options: CreateTemplateOptions;
 }
 
+/** The file `pm presets export` writes: the settings and user templates of a workspace as versioned JSON. No command reads it back yet. Custom field values are not part of it. */
 export interface ExportedPreset {
   /** Identifies this as a pm-presets export and pins the shape version. */
   $schema: "pm-presets/exported-preset@1";

@@ -323,6 +323,7 @@ export interface PresetListRow {
   description: string;
 }
 
+/** One list row per registered preset, in registry order. A descriptor without definitions throws here, so a drifted registry fails when listed and not later. */
 export function buildListRows(): PresetListRow[] {
   return listPresetDefinitions().map((definition) => {
     const builtinTypes = [...new Set(definition.templates.map((template) => template.type))].sort(
@@ -349,6 +350,7 @@ export interface PresetValidationIssue {
   message: string;
 }
 
+/** Outcome of checking every bundled preset. `checked` counts the presets looked at, so a result with no issue but fewer checked than registered means some were skipped. */
 export interface PresetValidationResult {
   ok: boolean;
   checked: number;

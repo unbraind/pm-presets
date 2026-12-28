@@ -34,6 +34,7 @@ export interface WorkspaceSnapshot {
     /** Ownership recovered from the last verified package application in native history. */
     applicationRecords?: Record<string, PresetArtifactRecord | null>;
 }
+/** One settings key compared: `add` when the workspace lacks it, `change` when it differs, `match` when both agree. `workspace` is undefined only for `add`. */
 export interface SettingDiffEntry {
     /** Dotted path into settings.json, e.g. "governance.preset". */
     path: string;
@@ -41,6 +42,7 @@ export interface SettingDiffEntry {
     preset: JsonValue;
     workspace: JsonValue;
 }
+/** What applying the preset would change, grouped by settings, templates, seed items and artifacts. `inSync` is true when nothing would change. */
 export interface PresetDiff {
     presetId: string;
     /** True when applying the preset would change nothing. */
