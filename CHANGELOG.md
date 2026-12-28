@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Other
+
+- Describe the declarations that the docstring check did not see ([pm-docstrings-after-interfaces](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/chores/pm-docstrings-after-interfaces.toon))
+
 ## 2026.12.26 - 2026-12-26
 
 ### Dependencies
