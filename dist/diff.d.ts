@@ -78,6 +78,11 @@ export declare function computePresetDiff(definition: PresetDefinition, snapshot
     prefix?: string;
     replace?: boolean;
 }): Promise<PresetDiff>;
+/** Read the templates of a workspace, and nothing else of it. An unreadable one has no document, so it equals no other. */
+export declare function readStoredTemplates(pmDir: string): {
+    templateNames: string[];
+    templateDocuments: Record<string, unknown>;
+};
 /** Read the workspace snapshot from disk (the only impure part). */
 export declare function readWorkspaceSnapshot(pmDir: string, client?: PmClient): Promise<WorkspaceSnapshot>;
 /**

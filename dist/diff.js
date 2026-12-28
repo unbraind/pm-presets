@@ -208,21 +208,8 @@ function containsSecretValue(value, secrets) {
         return Object.values(value).some((entry) => containsSecretValue(entry, secrets));
     return false;
 }
-/** Read the workspace snapshot from disk (the only impure part). */
-export async function readWorkspaceSnapshot(pmDir, client) {
-    const settingsPath = path.join(pmDir, "settings.json");
-    let settings;
-    if (fs.existsSync(settingsPath)) {
-        try {
-            const parsed = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
-            if (isJsonObject(parsed)) {
-                settings = parsed;
-            }
-        }
-        catch {
-            settings = undefined;
-        }
-    }
+/** Read the templates of a workspace, and nothing else of it. An unreadable one has no document, so it equals no other. */
+export function readStoredTemplates(pmDir) {
     const templatesDir = path.join(pmDir, "templates");
     let templateNames = [];
     if (fs.existsSync(templatesDir)) {
@@ -244,6 +231,24 @@ export async function readWorkspaceSnapshot(pmDir, client) {
             return [filename, undefined];
         }
     }));
+    return { templateNames, templateDocuments };
+}
+/** Read the workspace snapshot from disk (the only impure part). */
+export async function readWorkspaceSnapshot(pmDir, client) {
+    const settingsPath = path.join(pmDir, "settings.json");
+    let settings;
+    if (fs.existsSync(settingsPath)) {
+        try {
+            const parsed = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
+            if (isJsonObject(parsed)) {
+                settings = parsed;
+            }
+        }
+        catch {
+            settings = undefined;
+        }
+    }
+    const { templateNames, templateDocuments } = readStoredTemplates(pmDir);
     const records = ownArtifact(settings, "preset_artifacts");
     const artifactErrors = [], ids = [];
     if (records !== undefined) {

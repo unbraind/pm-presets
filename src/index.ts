@@ -44,7 +44,7 @@ import {
   requireValidPresets,
   validateAllPresets,
 } from "./catalog.ts";
-import { computeParameterizedDiff, readWorkspaceSnapshot } from "./diff.ts";
+import { computeParameterizedDiff, readStoredTemplates, readWorkspaceSnapshot } from "./diff.ts";
 import { readPresetFile, withStoredTimes, type PresetFile } from "./preset-file.ts";
 import {
   buildExportedPreset,
@@ -606,7 +606,7 @@ export default defineExtension({
           const { definition, ignoredSettings } = exported;
           if (ignoredSettings.length) console.log(`Not applied, because a preset does not own them: ${ignoredSettings.join(", ")}`);
           await applyPreset(ctx, { label: definition.displayName, settings: definition.settings,
-            templates: withStoredTimes(definition.templateDocuments, (await readWorkspaceSnapshot(resolvePmDir(ctx), ctx.sdk?.client)).templateDocuments),
+            templates: withStoredTimes(definition.templateDocuments, readStoredTemplates(resolvePmDir(ctx)).templateDocuments),
             nextSteps: definition.templates.map(({ name }) => `pm create --template ${name} --title "..."`) });
           return;
         }

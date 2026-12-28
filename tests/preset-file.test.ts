@@ -67,6 +67,11 @@ test("a customized setup keeps its changes, and what a preset does not own stays
   assert.equal((await run(to, "diff", [], { file, strict: true }) as PresetDiff).inSync, true);
   await run(to, "apply", [], { file });
   assert.match(readFileSync(review, "utf8"), /2026-02-03/);
+  // Without a time the stored template is damaged, and --force repairs it.
+  writeFileSync(review, readFileSync(review, "utf8").replace(/"updated_at": *"[^"]*",?/, ""));
+  await assert.rejects(run(to, "apply", [], { file }), { code: "stale_artifacts" });
+  await run(to, "apply", [], { file, force: true });
+  assert.equal((await run(to, "diff", [], { file, strict: true }) as PresetDiff).inSync, true);
 });
 
 test("a workspace follows its own export, also with templates and starter items of its own", async (t) => {

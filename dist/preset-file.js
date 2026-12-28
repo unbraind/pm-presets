@@ -81,7 +81,8 @@ export function readPresetFile(file) {
 export function withStoredTimes(templates, present = {}) {
     return Object.fromEntries(Object.entries(templates).map(([name, document]) => {
         const stored = Object.hasOwn(present, name) ? present[name] : undefined;
-        return [name, isRecord(stored) && artifactValuesEqual(stored.options, document.options) ? { ...document, created_at: stored.created_at, updated_at: stored.updated_at } : document];
+        const usable = isRecord(stored) && typeof stored.created_at === "string" && typeof stored.updated_at === "string" && artifactValuesEqual(stored.options, document.options);
+        return [name, usable ? { ...document, created_at: stored.created_at, updated_at: stored.updated_at } : document];
     }));
 }
 //# sourceMappingURL=preset-file.js.map

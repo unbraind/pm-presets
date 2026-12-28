@@ -35,7 +35,7 @@ import { registerPlanCommand } from "./plan-command.js";
 import { registerStackCommand } from "./stack-command.js";
 import { registerUpgradeCommands } from "./upgrade-command.js";
 import { buildListRows, requirePresetDefinition, requireValidPresets, validateAllPresets, } from "./catalog.js";
-import { computeParameterizedDiff, readWorkspaceSnapshot } from "./diff.js";
+import { computeParameterizedDiff, readStoredTemplates, readWorkspaceSnapshot } from "./diff.js";
 import { readPresetFile, withStoredTimes } from "./preset-file.js";
 import { buildExportedPreset, readWorkspaceSettings, readWorkspaceTemplates, } from "./export.js";
 import { parameterSafeApi } from "./command-errors.js";
@@ -523,7 +523,7 @@ export default defineExtension({
                     if (ignoredSettings.length)
                         console.log(`Not applied, because a preset does not own them: ${ignoredSettings.join(", ")}`);
                     await applyPreset(ctx, { label: definition.displayName, settings: definition.settings,
-                        templates: withStoredTimes(definition.templateDocuments, (await readWorkspaceSnapshot(resolvePmDir(ctx), ctx.sdk?.client)).templateDocuments),
+                        templates: withStoredTimes(definition.templateDocuments, readStoredTemplates(resolvePmDir(ctx)).templateDocuments),
                         nextSteps: definition.templates.map(({ name }) => `pm create --template ${name} --title "..."`) });
                     return;
                 }
