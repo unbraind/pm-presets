@@ -188,6 +188,7 @@ export function requirePresetDefinition(id, supplied) {
     }
     return found;
 }
+/** One list row per registered preset, in registry order. A descriptor without definitions throws here, so a drifted registry fails when listed and not later. */
 export function buildListRows() {
     return listPresetDefinitions().map((definition) => {
         const builtinTypes = [...new Set(definition.templates.map((template) => template.type))].sort((left, right) => left.localeCompare(right));

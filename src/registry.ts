@@ -75,6 +75,10 @@ export interface PresetDescriptor {
   templates: string[];
 }
 
+/**
+ * Every bundled preset with the command that installs it. Listing, lookup by id and validation all read it, so a preset
+ * missing here is invisible; an entry without raw exports makes listing fail.
+ */
 export const PRESET_REGISTRY: PresetDescriptor[] = [
   {
     id: "bug-triage",

@@ -187,6 +187,7 @@ export function planSeeds(pmRoot: string, presetId: string, values: Readonly<Rec
   }));
 }
 
+/** What seeding did: one entry per starter item, successful or not. Seeding never throws for a single failure, so a partial result is normal and the counts can be trusted. */
 export interface SeedResult {
   created: number;
   failed: number;

@@ -123,12 +123,14 @@ export interface PresetListRow {
     customItemTypes: string[];
     description: string;
 }
+/** One list row per registered preset, in registry order. A descriptor without definitions throws here, so a drifted registry fails when listed and not later. */
 export declare function buildListRows(): PresetListRow[];
 /** One validation problem found in a bundled preset. */
 export interface PresetValidationIssue {
     presetId: string;
     message: string;
 }
+/** Outcome of checking every bundled preset. `checked` counts the presets looked at, so a result with no issue but fewer checked than registered means some were skipped. */
 export interface PresetValidationResult {
     ok: boolean;
     checked: number;
