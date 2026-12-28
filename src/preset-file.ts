@@ -10,6 +10,7 @@ import { CommandError, EXIT_CODE } from "./presets/errors.ts";
 import { readBoundedInputFile } from "./input-file.ts";
 import type { ExportedPreset } from "./export.ts";
 import { projectTemplateView, type PresetDefinition } from "./catalog.ts";
+import { artifactValuesEqual } from "./desired-state.ts";
 import { storedTemplate, type PresetSettingsPatch, type PresetTemplateMap } from "./presets/shared.ts";
 
 /** An exported preset as large as this holds hundreds of templates. */
@@ -57,7 +58,7 @@ export function readPresetFile(file: string): PresetFile {
   if (!(templates as ExportedPreset["templates"]).every(({ options }) => Object.values(options).every(isOptionValue))) return refuse(file, "a template option is neither text nor a list of texts");
   const documents = (templates as ExportedPreset["templates"]).map(({ name, options }) => storedTemplate(name, options));
   // Some file systems do not tell "Review" and "review" apart.
-  if (new Set(documents.map(({ name }) => name.toLowerCase())).size !== documents.length) return refuse(file, "two templates have the same name");
+  if (new Set(documents.map(({ name }) => name.toLowerCase())).size !== documents.length) return refuse(file, "two templates have the same name, not counting upper and lower case");
   const patch = Object.fromEntries(OWNED_SETTINGS.filter((key) => Object.hasOwn(settings, key)).map((key) => [key, settings[key]])) as unknown as PresetSettingsPatch;
   return {
     definition: {
@@ -73,16 +74,17 @@ export function readPresetFile(file: string): PresetFile {
 /**
  * Give the templates of a preset file the times that the workspace has for them.
  *
- * An export does not have the times when a template was written, so they say
- * nothing about a difference.
+ * An export does not have the times when a template was written. For a template
+ * with the same options they say nothing about a difference, neither for diff
+ * nor for apply.
  *
  * @param templates - The templates of the file.
  * @param present - The stored templates of the workspace by file name.
- * @returns The templates for a comparison.
+ * @returns The templates to compare and to apply.
  */
 export function withStoredTimes(templates: PresetTemplateMap, present: Readonly<Record<string, unknown>> = {}): PresetTemplateMap {
   return Object.fromEntries(Object.entries(templates).map(([name, document]) => {
     const stored = Object.hasOwn(present, name) ? present[name] : undefined;
-    return [name, isRecord(stored) ? { ...document, created_at: stored.created_at, updated_at: stored.updated_at } as typeof document : document];
+    return [name, isRecord(stored) && artifactValuesEqual(stored.options, document.options) ? { ...document, created_at: stored.created_at, updated_at: stored.updated_at } as typeof document : document];
   }));
 }

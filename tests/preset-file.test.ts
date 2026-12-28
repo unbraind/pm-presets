@@ -61,6 +61,12 @@ test("a customized setup keeps its changes, and what a preset does not own stays
   const applied = snapshotFiles(join(to, "templates"));
   await run(to, "apply", [], { file });
   assert.deepEqual(snapshotFiles(join(to, "templates")), applied, "a second apply changes no template");
+  // Only the time of an owned template differs: diff and apply both see no change.
+  const review = join(to, "templates", "review.json");
+  writeFileSync(review, readFileSync(review, "utf8").replace(/"updated_at": *"[^"]*"/, '"updated_at": "2026-02-03T00:00:00.000Z"'));
+  assert.equal((await run(to, "diff", [], { file, strict: true }) as PresetDiff).inSync, true);
+  await run(to, "apply", [], { file });
+  assert.match(readFileSync(review, "utf8"), /2026-02-03/);
 });
 
 test("a workspace follows its own export, also with templates and starter items of its own", async (t) => {

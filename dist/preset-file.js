@@ -8,6 +8,7 @@
 import { CommandError, EXIT_CODE } from "./presets/errors.js";
 import { readBoundedInputFile } from "./input-file.js";
 import { projectTemplateView } from "./catalog.js";
+import { artifactValuesEqual } from "./desired-state.js";
 import { storedTemplate } from "./presets/shared.js";
 /** An exported preset as large as this holds hundreds of templates. */
 const MAX_FILE_BYTES = 1_048_576;
@@ -54,7 +55,7 @@ export function readPresetFile(file) {
     const documents = templates.map(({ name, options }) => storedTemplate(name, options));
     // Some file systems do not tell "Review" and "review" apart.
     if (new Set(documents.map(({ name }) => name.toLowerCase())).size !== documents.length)
-        return refuse(file, "two templates have the same name");
+        return refuse(file, "two templates have the same name, not counting upper and lower case");
     const patch = Object.fromEntries(OWNED_SETTINGS.filter((key) => Object.hasOwn(settings, key)).map((key) => [key, settings[key]]));
     return {
         definition: {
@@ -69,17 +70,18 @@ export function readPresetFile(file) {
 /**
  * Give the templates of a preset file the times that the workspace has for them.
  *
- * An export does not have the times when a template was written, so they say
- * nothing about a difference.
+ * An export does not have the times when a template was written. For a template
+ * with the same options they say nothing about a difference, neither for diff
+ * nor for apply.
  *
  * @param templates - The templates of the file.
  * @param present - The stored templates of the workspace by file name.
- * @returns The templates for a comparison.
+ * @returns The templates to compare and to apply.
  */
 export function withStoredTimes(templates, present = {}) {
     return Object.fromEntries(Object.entries(templates).map(([name, document]) => {
         const stored = Object.hasOwn(present, name) ? present[name] : undefined;
-        return [name, isRecord(stored) ? { ...document, created_at: stored.created_at, updated_at: stored.updated_at } : document];
+        return [name, isRecord(stored) && artifactValuesEqual(stored.options, document.options) ? { ...document, created_at: stored.created_at, updated_at: stored.updated_at } : document];
     }));
 }
 //# sourceMappingURL=preset-file.js.map

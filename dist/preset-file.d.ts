@@ -25,12 +25,13 @@ export declare function readPresetFile(file: string): PresetFile;
 /**
  * Give the templates of a preset file the times that the workspace has for them.
  *
- * An export does not have the times when a template was written, so they say
- * nothing about a difference.
+ * An export does not have the times when a template was written. For a template
+ * with the same options they say nothing about a difference, neither for diff
+ * nor for apply.
  *
  * @param templates - The templates of the file.
  * @param present - The stored templates of the workspace by file name.
- * @returns The templates for a comparison.
+ * @returns The templates to compare and to apply.
  */
 export declare function withStoredTimes(templates: PresetTemplateMap, present?: Readonly<Record<string, unknown>>): PresetTemplateMap;
 //# sourceMappingURL=preset-file.d.ts.map

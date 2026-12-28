@@ -255,9 +255,9 @@ function presetFileOption(ctx: CommandHandlerContext, presetId: string | undefin
 async function runPresetDiff(ctx: CommandHandlerContext, presetId: string | undefined) {
   const supplied = readSuppliedParameterValues(ctx.options);
   const exported = presetFileOption(ctx, presetId);
+  const definition = exported?.definition ?? requirePresetDefinition(presetId, supplied);
   const snapshot = await readWorkspaceSnapshot(resolvePmDir(ctx), ctx.sdk?.client);
-  const definition = exported ? { ...exported.definition, templateDocuments: withStoredTimes(exported.definition.templateDocuments, snapshot.templateDocuments) }
-    : requirePresetDefinition(presetId, supplied);
+  if (exported) definition.templateDocuments = withStoredTimes(exported.definition.templateDocuments, snapshot.templateDocuments);
   const result = await computeParameterizedDiff(definition, exported ? [] : PRESET_PARAMETERS[definition.id], supplied, snapshot, { withSeeds: readBooleanOption(ctx.options, "withSeeds", "with-seeds"), prefix: readStringOption(ctx.options, "prefix"), replace: readBooleanOption(ctx.options, "replace") });
   const strict = readBooleanOption(ctx.options, "strict");
   if (strict && !result.inSync) {
@@ -605,7 +605,8 @@ export default defineExtension({
         if (exported) {
           const { definition, ignoredSettings } = exported;
           if (ignoredSettings.length) console.log(`Not applied, because a preset does not own them: ${ignoredSettings.join(", ")}`);
-          await applyPreset(ctx, { label: definition.displayName, settings: definition.settings, templates: definition.templateDocuments,
+          await applyPreset(ctx, { label: definition.displayName, settings: definition.settings,
+            templates: withStoredTimes(definition.templateDocuments, (await readWorkspaceSnapshot(resolvePmDir(ctx), ctx.sdk?.client)).templateDocuments),
             nextSteps: definition.templates.map(({ name }) => `pm create --template ${name} --title "..."`) });
           return;
         }
