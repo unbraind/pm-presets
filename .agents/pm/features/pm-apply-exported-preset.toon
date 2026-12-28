@@ -1,0 +1,27 @@
+id: pm-apply-exported-preset
+title: Use an exported setup in another workspace
+description: "pm presets export writes a setup as a reusable preset, but no command could read the file. A team could not share its setup, and CI could not check a workspace against it."
+type: Feature
+status: closed
+priority: 1
+tags[3]: apply,diff,sharing
+created_at: "2026-12-28T13:49:26.175Z"
+updated_at: "2026-12-28T13:49:38.886Z"
+closed_at: "2026-12-28T13:49:36.320Z"
+completed_at: "2026-12-28T13:49:36.320Z"
+author: claude-orchestrator
+estimated_minutes: 90
+acceptance_criteria: Every bundled preset arrives unchanged in another workspace through its export; settings that a preset does not own are named and not applied; a file never replaces a template that somebody wrote; a wrong file is refused before anything is written
+resolution: "--file reads the export, takes the settings that a preset owns and every template, and uses the same protected apply as the bundled presets"
+expected_result: A setup of one workspace is the same setup in another one
+actual_result: All seven bundled presets pass through a file and are in sync afterwards; four new and 38 neighbouring tests pass
+files[3]{path,scope,note}:
+  src/index.ts,project,"--file for apply and diff"
+  src/preset-file.ts,project,checked reader
+  tests/preset-file.test.ts,project,four tests
+tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  node --test tests/preset-file.test.ts,project,"harness:claude-code","2026-12-28T13:49:33.722Z",local_mutation,feat/apply-file
+docs[1]{path,scope,note}:
+  README.md,project,Exporting your own config
+close_reason: apply and diff read an exported preset
+body: "Found in the sweep of all packages. The apply core accepts any definition already, so the missing part is a checked reader of the file."

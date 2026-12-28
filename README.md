@@ -71,8 +71,8 @@ management surface plus a generic `apply`:
 | `pm presets plan <id>` | Negotiate operational prerequisites before mutation; use `--composition` and `--target` for composed/provider plans. Missing required contracts exit 2. |
 | `pm presets stack --input stack.json` | Preview a canonical preset stack; conflicting settings, templates and seed identities require explicit owner choices. |
 | `pm presets validate` | Validate that all bundled presets parse and load coherently (governance enums, template names/options, registry↔export agreement). |
-| `pm presets apply <id>` | Scaffold a preset into the current workspace (the generic form of the `*-setup` commands). Add `--replace` for a clean reset of the owned settings trees. |
-| `pm presets export <name>` | Snapshot the **current** workspace's settings + templates as a reusable preset definition (JSON), to stdout or a file. |
+| `pm presets apply <id>` | Scaffold a preset into the current workspace (the generic form of the `*-setup` commands). Add `--replace` for a clean reset of the owned settings trees, or use `--file` for a setup of your own. |
+| `pm presets export <name>` | Snapshot the **current** workspace's settings + templates as a reusable preset definition (JSON), to stdout or a file. `apply --file` and `diff --file` read it. |
 
 All of the read-only commands accept `--json` for machine-readable output, and
 all commands accept `--help`. An unknown preset id exits with code `3`
@@ -175,6 +175,20 @@ pm presets apply bug-triage          # start from a bundled preset
 # ...customize settings.json and templates by hand...
 pm presets export our-config --output our-config.preset.json --display-name "Our Team Config"
 ```
+
+Use the file in another workspace, or check in CI that one still follows it:
+
+```bash
+pm presets apply --file our-config.preset.json --dry-run
+pm presets apply --file our-config.preset.json
+pm presets diff --file our-config.preset.json --strict   # exit 4 after a change
+```
+
+`apply --file` takes `id_prefix`, `governance`, `validation` and `testing` and every
+template. Other settings of the source workspace, such as an author, are named and not
+applied. The same protection as for a bundled preset holds: a template or a setting that
+somebody else wrote is refused, not replaced. `--with-seeds` belongs to the bundled
+presets.
 
 The exported document is `$schema: "pm-presets/exported-preset@1"` and records
 `settings` + `templates`. Workspace-local `preset_artifacts` ownership is excluded;

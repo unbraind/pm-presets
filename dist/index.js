@@ -27,7 +27,7 @@ import { runIndieDevSetup } from "./presets/indie-dev/index.js";
 import { runKanbanSetup, ITEM_TYPES as kanbanItemTypes } from "./presets/kanban/index.js";
 import { runAgentWorkflowSetup, ITEM_TYPES as agentWorkflowItemTypes } from "./presets/agent-workflow/index.js";
 import { runOpenSourceSetup } from "./presets/open-source/index.js";
-import { resolvePmDir, readBooleanOption, readStringOption, runTemplatesList, runTemplatesShow } from "./presets/shared.js";
+import { applyPreset, resolvePmDir, readBooleanOption, readStringOption, runTemplatesList, runTemplatesShow } from "./presets/shared.js";
 import { runSoftwareSprintSetup } from "./presets/software-sprint/index.js";
 import { runStartupRoadmapSetup } from "./presets/startup-roadmap/index.js";
 import { PRESET_PARAMETERS, PRESET_REGISTRY } from "./registry.js";
@@ -36,6 +36,7 @@ import { registerStackCommand } from "./stack-command.js";
 import { registerUpgradeCommands } from "./upgrade-command.js";
 import { buildListRows, requirePresetDefinition, requireValidPresets, validateAllPresets, } from "./catalog.js";
 import { computeParameterizedDiff, readWorkspaceSnapshot } from "./diff.js";
+import { readPresetFile } from "./preset-file.js";
 import { buildExportedPreset, readWorkspaceSettings, readWorkspaceTemplates, } from "./export.js";
 import { parameterSafeApi } from "./command-errors.js";
 import { ParameterRefusal, parseParameterFlagEntries, readSuppliedParameterValues } from "./params.js";
@@ -106,10 +107,16 @@ const COMMON_FLAGS = [
     },
     ...PARAM_FLAGS,
 ];
+/** Use a preset of your own instead of a bundled one. */
+const FILE_FLAG = {
+    long: "--file", value_name: "<file>", value_type: "string",
+    description: "Use a preset that `pm presets export` wrote, instead of a preset id.",
+};
 // `presets apply` additionally accepts --with-seeds to create starter items
 // and --replace to full-replace (rather than deep-merge) the owned settings trees.
 const APPLY_FLAGS = [
     ...COMMON_FLAGS,
+    FILE_FLAG,
     {
         long: "--with-seeds",
         short: "-s",
@@ -125,6 +132,7 @@ const APPLY_FLAGS = [
 // `presets diff` additionally accepts --strict for CI drift detection and the
 // parameter flags so the preview mirrors a parameterized apply.
 const DIFF_FLAGS = [
+    FILE_FLAG,
     {
         long: "--strict",
         value_type: "boolean",
@@ -206,11 +214,20 @@ const PRESETS_FLAGS = [
  */
 const defineExtension = (module) => module;
 /** Evaluate drift using the same options and reporting for both CLI entrypoints. */
+/** The file that --file names, or nothing for a bundled preset. Exactly one of both must be named. */
+function presetFileOption(ctx, presetId) {
+    const file = readStringOption(ctx.options, "file");
+    if ((file === undefined) === (presetId === undefined))
+        throw new PresetError("Name either a preset id (see `pm presets list`) or a --file, and not both.", 2);
+    return file === undefined ? undefined : readPresetFile(file);
+}
+/** Compare the workspace with a bundled preset or a file. With --strict a difference is printed and ends the command with the drift code. */
 async function runPresetDiff(ctx, presetId) {
     const supplied = readSuppliedParameterValues(ctx.options);
-    const definition = requirePresetDefinition(presetId, supplied);
+    const exported = presetFileOption(ctx, presetId);
+    const definition = exported?.definition ?? requirePresetDefinition(presetId, supplied);
     const snapshot = await readWorkspaceSnapshot(resolvePmDir(ctx), ctx.sdk?.client);
-    const result = await computeParameterizedDiff(definition, PRESET_PARAMETERS[definition.id], supplied, snapshot, { withSeeds: readBooleanOption(ctx.options, "withSeeds", "with-seeds"), prefix: readStringOption(ctx.options, "prefix"), replace: readBooleanOption(ctx.options, "replace") });
+    const result = await computeParameterizedDiff(definition, exported ? [] : PRESET_PARAMETERS[definition.id], supplied, snapshot, { withSeeds: readBooleanOption(ctx.options, "withSeeds", "with-seeds"), prefix: readStringOption(ctx.options, "prefix"), replace: readBooleanOption(ctx.options, "replace") });
     const strict = readBooleanOption(ctx.options, "strict");
     if (strict && !result.inSync) {
         // Drift detected. Print the diff (respecting --json) so CI logs show
@@ -391,9 +408,10 @@ export default defineExtension({
                 "pm presets diff software-sprint",
                 "pm presets diff bug-triage --json",
                 "pm presets diff bug-triage --strict",
+                "pm presets diff --file our-config.preset.json --strict",
             ],
             arguments: [
-                { name: "preset", required: true, description: "Preset id (see `pm presets list`)." },
+                { name: "preset", required: false, description: "Preset id (see `pm presets list`); needed without --file." },
             ],
             flags: DIFF_FLAGS,
             run: async (ctx) => {
@@ -484,15 +502,25 @@ export default defineExtension({
                 "pm presets apply software-sprint --dry-run",
                 "pm presets apply bug-triage --with-seeds",
                 "pm presets apply bug-triage --force",
+                "pm presets apply --file our-config.preset.json",
             ],
             arguments: [
-                { name: "preset", required: true, description: "Preset id (see `pm presets list`)." },
+                { name: "preset", required: false, description: "Preset id (see `pm presets list`); needed without --file." },
             ],
             flags: APPLY_FLAGS,
             run: async (ctx) => {
                 // ONE boundary before any write: the preset id, every parameter value
                 // AND the seed bindings resolve/refuse here — a bad seed can never
                 // leave a half-applied preset, and the params file is read exactly once.
+                const exported = presetFileOption(ctx, ctx.args?.[0]);
+                if (exported) {
+                    const { definition, ignoredSettings } = exported;
+                    if (ignoredSettings.length)
+                        console.log(`Not applied, because a preset does not own them: ${ignoredSettings.join(", ")}`);
+                    await applyPreset(ctx, { label: definition.displayName, settings: definition.settings, templates: definition.templateDocuments,
+                        nextSteps: definition.templates.map(({ name }) => `pm create --template ${name} --title "..."`) });
+                    return;
+                }
                 const application = resolvePresetApplication(ctx);
                 const handler = PRESET_HANDLERS[application.definition.id];
                 await handler(contextWithResolvedParameters(ctx, application));
