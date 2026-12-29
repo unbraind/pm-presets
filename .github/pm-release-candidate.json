@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "repository": "unbraind/pm-presets",
-  "baseSha": "f5331b45c093deaf1a6026ff8ca3a138a75ab85b",
-  "version": "2026.12.28",
-  "runId": 52236966089,
+  "baseSha": "a80bef1673c3b4127ed316bfeced27b232ea8ba0",
+  "version": "2026.12.29",
+  "runId": 52461918248,
   "runAttempt": 1,
   "configDigest": "c9a43911313c4f21aad65ba9cb8798766aa74dfc0e3ef89ae11c736fd6961e84"
 }
