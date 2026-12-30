@@ -76,6 +76,18 @@ test("simulation is reproducible, independent of selection order, and leaves the
   }
 });
 
+test("an error that is no missing evidence stops the simulation instead of counting as a refusal", async (t) => {
+  const broken = join(tempRoot(t, "preset-broken-sdk-"), "sdk.cjs");
+  writeFileSync(broken, `const sdk = require(${JSON.stringify(sdkPath)});
+module.exports = { ...sdk, PmClient: class extends sdk.PmClient {
+  async close() { throw Object.assign(new Error("no space left"), { code: "ENOSPC" }); }
+} };`);
+  await assert.rejects(
+    () => executeSyntheticScenarios(tempRoot(t, "preset-other-error-"), "bug-triage", ["close-without-evidence"], broken),
+    { code: "ENOSPC", message: "no space left" },
+  );
+});
+
 test("empty and partial selections expose every missing workflow", async (t) => {
   const root = tempRoot(t, "preset-empty-");
   const empty = await executeSyntheticScenarios(root, "indie-dev", [], sdkPath);
