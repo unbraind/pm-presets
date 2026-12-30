@@ -209,6 +209,10 @@ if (!config.sources.includes("scripts")) {
   console.error("coverage-gate: include the scripts directory in coverageGate.sources.");
   process.exit(1);
 }
+if (([config.thresholds.lines, config.thresholds.branches, config.thresholds.functions] as unknown[]).some((value) => value !== 100)) {
+  console.error("coverage-gate: coverageGate.thresholds must be 100 for lines, branches and functions.");
+  process.exit(1);
+}
 if ((config.ignore ?? []).some((file) => resolve(repoRoot, file).startsWith(join(repoRoot, "scripts") + sep))) {
   console.error("coverage-gate: release scripts cannot be excluded through coverageGate.ignore.");
   process.exit(1);

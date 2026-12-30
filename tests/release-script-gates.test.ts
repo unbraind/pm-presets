@@ -95,6 +95,12 @@ test("separate executions", () => {
   config.ignore = ["scripts/tests/unused.ts"];
   saveConfig();
   verdict(run(root, process.execPath, [gate]), 1, /release scripts cannot be excluded/);
+  config.ignore = [];
+  for (const name of ["lines", "branches", "functions"] as const) {
+    config.thresholds = { lines: 100, branches: 100, functions: 100, [name]: 99 };
+    saveConfig();
+    verdict(run(root, process.execPath, [gate]), 1, /thresholds must be 100/);
+  }
 });
 
 test("production audit runs real npm offline and propagates lookup and manifest errors", (t) => {
