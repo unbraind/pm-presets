@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- Fail closed on exact all-source coverage, docstrings, lint, and duplication ([pm-915f](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-915f.toon))
+
 ### Dependencies
 
 - Bump the pm-toolchain group with 3 updates ([#350](https://github.com/unbraind/pm-presets/pull/350))
