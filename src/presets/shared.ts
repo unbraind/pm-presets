@@ -12,7 +12,7 @@
  *     camelCase key first and fall back to the kebab-case key for safety.
  */
 
-import { CommandError, EXIT_CODE } from "./errors.ts";
+import { CommandError, EXIT_CODE, settingsFailure } from "./errors.ts";
 import { normalizeTemplateName } from "./template-document.ts";
 import type { PresetTemplateMap, StoredCreateTemplateDocument } from "./template-document.ts";
 import { PRESET_REGISTRY } from "../registry.ts";
@@ -289,7 +289,7 @@ export async function applyPreset(
     if (views.length > 0) console.log(`Resolved ${views.length} parameter(s), ${occurrenceCount} binding occurrence(s): ${summary}`);
   } catch (error) {
     if (error instanceof ParameterRefusal) throw error;
-    throw new CommandError(`Audited preset settings failed: ${error instanceof Error ? error.message : String(error)}`);
+    throw settingsFailure(error);
   }
 
   const pmDir = resolvePmDir(context);
@@ -451,9 +451,7 @@ export async function applyPreset(
       });
     } catch (error) {
       if (error instanceof ParameterRefusal) throw error;
-      throw new CommandError(
-        `Audited preset settings failed: ${error instanceof Error ? error.message : String(error)}`
-      );
+      throw settingsFailure(error);
     }
 
     const verb = replace ? "replace" : "merge";

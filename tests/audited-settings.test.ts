@@ -186,6 +186,25 @@ test("replacement preview uses host defaults for an owned tree omitted by the pr
   assert.equal(readFileSync(join(pmRoot, "history", "_workspace.jsonl"), "utf8"), historyBefore);
 });
 
+/** An edit by hand must lead to the way back, not to the command help. */
+test("a refused write after an edit by hand names the way back", async (t) => {
+  const { pmRoot, client, sdk } = await tempSdkWorkspace(t, "pm-presets-hand-edit-");
+  const file = join(pmRoot, "settings.json");
+  await client.create({ title: "Write a first history", type: "Task" });
+  const context = { command: "presets apply", args: [], options: {}, global: {}, pm_root: pmRoot, sdk };
+  const preset = { label: "Edited", settings: { governance: { create_default_type: "Task" } }, templates: {}, nextSteps: [] };
+  await applyPreset(context, preset);
+  const old = readFileSync(file, "utf8");
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(old), author_default: "somebody" }, null, 2) + "\n");
+  await assert.rejects(() => applyPreset(context, { ...preset, settings: { testing: { record_results_to_items: true } } }), (error: Error & { remedy?: string }) => {
+    assert.match(error.message, /outside the audited mutation path/);
+    assert.match(error.remedy ?? "", /Put its old content back.*pm config set/);
+    return true;
+  });
+  writeFileSync(file, old);
+  await applyPreset(context, preset);
+});
+
 /** A provider callback refusal must stay actionable without mutating audited state. */
 test("audited settings report foreign provider failures before templates or seeds", async (t) => {
   const { pmRoot, client, sdk } = await tempSdkWorkspace(t, "pm-presets-provider-refusal-");
