@@ -11,7 +11,7 @@
  *     `--dry-run` arrives in `options` as `dryRun` (not `dry-run`). We read the
  *     camelCase key first and fall back to the kebab-case key for safety.
  */
-import { CommandError, EXIT_CODE } from "./errors.js";
+import { CommandError, EXIT_CODE, settingsFailure } from "./errors.js";
 import { normalizeTemplateName } from "./template-document.js";
 import { PRESET_REGISTRY } from "../registry.js";
 import { resolvedSeedsForPreset } from "../seeds.js";
@@ -226,7 +226,7 @@ export async function applyPreset(context, input) {
     catch (error) {
         if (error instanceof ParameterRefusal)
             throw error;
-        throw new CommandError(`Audited preset settings failed: ${error instanceof Error ? error.message : String(error)}`);
+        throw settingsFailure(error);
     }
     const pmDir = resolvePmDir(context);
     const settingsPath = path.join(pmDir, "settings.json");
@@ -397,7 +397,7 @@ export async function applyPreset(context, input) {
         catch (error) {
             if (error instanceof ParameterRefusal)
                 throw error;
-            throw new CommandError(`Audited preset settings failed: ${error instanceof Error ? error.message : String(error)}`);
+            throw settingsFailure(error);
         }
         const verb = replace ? "replace" : "merge";
         if (dryRun) {

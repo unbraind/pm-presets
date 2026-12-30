@@ -30,4 +30,17 @@ export class CommandError extends Error {
         this.exitCode = exitCode;
     }
 }
+/**
+ * Report a refused settings write, and after an edit by hand also the way back.
+ *
+ * @param error - What the settings mutation threw.
+ * @returns The failure to throw.
+ */
+export function settingsFailure(error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const failure = new CommandError(`Audited preset settings failed: ${message}`);
+    return message.includes("outside the audited mutation path") ? Object.assign(failure, {
+        remedy: "Somebody edited settings.json by hand. Put its old content back, then make the change with pm config set, and run this command again.",
+    }) : failure;
+}
 //# sourceMappingURL=errors.js.map
