@@ -46,18 +46,20 @@ test("all seven presets preserve audited settings history through merge, replace
   const sdk = createExtensionCommandSdk(pmRoot, client, "preset-history-test", "presets apply");
   for (const preset of PRESET_REGISTRY) {
     const input = { label: preset.displayName, settings: requirePresetDefinition(preset.id).settings, templates: {}, nextSteps: [] };
-    const context = { command: "presets apply", args: [preset.id], options: {}, global: { quiet: true }, pm_root: pmRoot, sdk };
+    const context = { command: "presets apply", args: [preset.id], options: { usePresetSettings: true }, global: { quiet: true }, pm_root: pmRoot, sdk };
     const before = readFileSync(join(pmRoot, "settings.json"), "utf8");
     const historyBefore = readHistory(pmRoot);
     await applyPreset({ ...context, options: { dryRun: true, replace: true } }, input);
     assert.equal(readFileSync(join(pmRoot, "settings.json"), "utf8"), before);
     assert.deepEqual(readHistory(pmRoot), historyBefore);
     await applyPreset(context, input);
+    assert.equal(JSON.parse(readFileSync(join(pmRoot, "settings.json"), "utf8")).id_prefix, JSON.parse(before).id_prefix);
     for (const replace of [false, true]) {
-      await sdk.mutateWorkspaceSettings({ operationId: `audit-baseline-${preset.id}-${replace}`, mutate: (current) => ({ ...current, id_prefix: `baseline-${preset.id}-${replace}-` }) });
+      const localPrefix = `baseline-${preset.id}-${replace}-`;
+      await sdk.mutateWorkspaceSettings({ operationId: `audit-baseline-${preset.id}-${replace}`, mutate: (current) => ({ ...current, id_prefix: localPrefix }) });
       const workspaceHistory = join(pmRoot, "history", "_workspace.jsonl");
       const historyStart = existsSync(workspaceHistory) ? readFileSync(workspaceHistory, "utf8") : "";
-      await applyPreset({ ...context, options: { replace } }, input);
+      await applyPreset({ ...context, options: { ...context.options, replace, prefix: preset.idPrefix } }, input);
       const history = readFileSync(workspaceHistory, "utf8");
       assert.ok(history.startsWith(historyStart));
       const delta = history.slice(historyStart.length);
@@ -71,11 +73,36 @@ test("all seven presets preserve audited settings history through merge, replace
     }
   }
   const preset = requirePresetDefinition("indie-dev");
-  await Promise.all([
-    sdk.mutateWorkspaceSettings({ operationId: "concurrent-other-setting", mutate: (current) => ({ ...current, author_default: "concurrent-test" }) }),
-    applyPreset({ command: "presets apply", args: [], options: {}, global: {}, pm_root: pmRoot, sdk }, { label: "Indie", settings: preset.settings, templates: {}, nextSteps: [] }),
-  ]);
+  const concurrent = { ...sdk, mutateWorkspaceSettings: async (request: Parameters<typeof sdk.mutateWorkspaceSettings>[0]) => {
+    await sdk.mutateWorkspaceSettings({ operationId: "concurrent-other-setting", mutate: (current) => ({ ...current, author_default: "concurrent-test" }) });
+    return sdk.mutateWorkspaceSettings(request);
+  } };
+  await applyPreset({ command: "presets apply", args: [], options: { usePresetSettings: true }, global: {}, pm_root: pmRoot, sdk: concurrent },
+    { label: "Indie", settings: preset.settings, templates: {}, nextSteps: [] });
   assert.equal(JSON.parse(readFileSync(join(pmRoot, "settings.json"), "utf8")).author_default, "concurrent-test");
+});
+
+test("the audited apply rechecks a changed prefix or kept setting before writing", async (t) => {
+  for (const change of ["prefix", "validation"]) {
+    const { pmRoot, sdk } = await tempSdkWorkspace(t, "preset-audited-replan-");
+    const concurrent = { ...sdk, mutateWorkspaceSettings: async (request: Parameters<typeof sdk.mutateWorkspaceSettings>[0]) => {
+      await sdk.mutateWorkspaceSettings({
+        operationId: "concurrent-controlled-setting",
+        mutate: (current) => change === "prefix"
+          ? { ...current, id_prefix: "local-" }
+          : { ...current, validation: { ...current.validation, sprint_release_format: "strict_error" } },
+      });
+      return sdk.mutateWorkspaceSettings(request);
+    } };
+    const definition = requirePresetDefinition("software-sprint");
+    await assert.rejects(() => applyPreset({ command: "presets apply", args: ["software-sprint"], options: { keepSettings: true }, global: {}, pm_root: pmRoot, sdk: concurrent },
+      { label: "Sprint", settings: definition.settings, templates: definition.templateDocuments!, nextSteps: [] }),
+    /Settings used by the preset changed while planning/);
+    const settings = JSON.parse(readFileSync(join(pmRoot, "settings.json"), "utf8"));
+    assert.deepEqual([settings.id_prefix, settings.validation.sprint_release_format],
+      change === "prefix" ? ["local-", "warn"] : ["pm-", "strict_error"]);
+    assert.equal(existsSync(join(pmRoot, "templates")), false);
+  }
 });
 
 test("a missing host settings capability refuses application before any write", async (t) => {
@@ -108,9 +135,10 @@ test("invalid templates and refused audited mutations leave settings and templat
 test("a named-preset preview labels its patch and omits inherited custom policy values", async (t) => {
   const { pmRoot, sdk } = await tempSdkWorkspace(t, "pm-presets-policy-preview-");
   const { before, historyBefore, output } = await strictPreviewBaseline(t, pmRoot, sdk);
-  await applyPreset({ command: "presets apply", args: [], options: { dryRun: true }, global: {}, pm_root: pmRoot, sdk }, {
-    label: "Indie", settings: requirePresetDefinition("indie-dev").settings, templates: {}, nextSteps: [],
-  });
+  const context = { command: "presets apply", args: [], options: { dryRun: true }, global: {}, pm_root: pmRoot, sdk };
+  const input = { label: "Indie", settings: requirePresetDefinition("indie-dev").settings, templates: {}, nextSteps: [] };
+  await assert.rejects(() => applyPreset(context, input), { code: "artifact_conflict" });
+  await applyPreset({ ...context, options: { ...context.options, force: true } }, input);
   assert.ok(output.some((line) => line.includes("Preset patch") && line.includes("host")));
   const patch = JSON.parse(output.find((line) => line.startsWith("{"))!) as { governance: { preset: string; ownership_enforcement?: string; metadata_profile?: string } };
   assert.equal(patch.governance.preset, "minimal");
@@ -156,6 +184,26 @@ test("replacement preview uses host defaults for an owned tree omitted by the pr
   });
   assert.equal(readFileSync(settingsPath, "utf8"), before);
   assert.equal(readFileSync(join(pmRoot, "history", "_workspace.jsonl"), "utf8"), historyBefore);
+});
+
+/** An edit by hand must lead to the way back, not to the command help. */
+test("a refused write after an edit by hand names the way back", async (t) => {
+  const { pmRoot, client, sdk } = await tempSdkWorkspace(t, "pm-presets-hand-edit-");
+  const file = join(pmRoot, "settings.json");
+  await client.create({ title: "Write a first history", type: "Task" });
+  const context = { command: "presets apply", args: [], options: {}, global: {}, pm_root: pmRoot, sdk };
+  const { id_prefix } = JSON.parse(readFileSync(file, "utf8")) as { id_prefix: string };
+  const preset = { label: "Edited", settings: { id_prefix, governance: { create_default_type: "Task" } }, templates: {}, nextSteps: [] };
+  await applyPreset(context, preset);
+  const old = readFileSync(file, "utf8");
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(old), author_default: "somebody" }, null, 2) + "\n");
+  await assert.rejects(() => applyPreset(context, { ...preset, settings: { id_prefix, testing: { record_results_to_items: true } } }), (error: Error & { remedy?: string }) => {
+    assert.match(error.message, /outside the audited mutation path/);
+    assert.match(error.remedy ?? "", /Put its old content back.*pm config set/);
+    return true;
+  });
+  writeFileSync(file, old);
+  await applyPreset(context, preset);
 });
 
 /** A provider callback refusal must stay actionable without mutating audited state. */

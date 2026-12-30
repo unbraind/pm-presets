@@ -1,0 +1,12 @@
+id: pm-plan-under-lock
+title: Plan and write of apply can see two states of the tracker
+description: "presets apply reads settings and items first and writes under the audit lock of the host later. In between another process can change a setting that the preset also names, or create the first item with the old prefix. The write then takes the planned value. Found by review of #353; the window is a few milliseconds."
+type: Issue
+status: open
+priority: 3
+tags: []
+created_at: "2026-12-30T08:18:34.127Z"
+updated_at: "2026-12-30T08:18:34.127Z"
+author: claude-orchestrator
+acceptance_criteria: "Settings, ownership and the question whether items exist are read again under the lock, and a difference to the plan refuses the write with the keys that changed; a test changes each of them between plan and write"
+body: ""

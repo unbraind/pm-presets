@@ -26,4 +26,11 @@ export declare class CommandError extends Error {
     exitCode: number;
     constructor(message: string, exitCode?: number);
 }
+/**
+ * Report a refused settings write, and after an edit by hand also the way back.
+ *
+ * @param error - What the settings mutation threw.
+ * @returns The failure to throw.
+ */
+export declare function settingsFailure(error: unknown): CommandError;
 //# sourceMappingURL=errors.d.ts.map

@@ -17,6 +17,8 @@ type JsonObject = Record<string, unknown>;
  * computed against a stable snapshot rather than re-reading disk mid-compare.
  */
 export interface WorkspaceSnapshot {
+    /** Whether the host-default prefix already identifies workspace items. */
+    prefixHasItems?: boolean;
     /** Parsed settings.json (or `undefined` if absent/unreadable). */
     settings: JsonObject | undefined;
     /** Known sensitive stored locations, retained when legacy values lose authored bindings. */
@@ -77,6 +79,7 @@ export declare function computePresetDiff(definition: PresetDefinition, snapshot
     withSeeds?: boolean;
     prefix?: string;
     replace?: boolean;
+    keepSettings?: boolean;
 }): Promise<PresetDiff>;
 /** Read the templates of a workspace, and nothing else of it. An unreadable one has no document, so it equals no other. */
 export declare function readStoredTemplates(pmDir: string): {
@@ -100,6 +103,7 @@ export declare function computeParameterizedDiff(definition: PresetDefinition, m
     withSeeds?: boolean;
     prefix?: string;
     replace?: boolean;
+    keepSettings?: boolean;
 }): Promise<PresetDiff>;
 export {};
 //# sourceMappingURL=diff.d.ts.map

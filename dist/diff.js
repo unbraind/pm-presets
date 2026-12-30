@@ -7,8 +7,10 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { computeDesiredPresetState, compareDesiredPresetState, ownArtifact, presetArtifactRecord, artifactValuesEqual, seedArtifactMatches } from "./desired-state.js";
+import { effectivePresetPrefix } from "./artifact-ownership.js";
+import { choosePresetSettings } from "./settings-choices.js";
 import { readPresetApplicationHistory } from "./application-history.js";
-import { readSeedArtifacts, readSeedTypes } from "./artifact-reader.js";
+import { presetPrefixHasItems, readSeedArtifacts, readSeedTypes } from "./artifact-reader.js";
 import { isSecretReference, collectParameterValues, collectSecretSettingPaths, redactSecretValuesDeep, resolveSettingsWithParameters, ParameterRefusal } from "./params.js";
 function isJsonObject(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -60,6 +62,7 @@ export async function computePresetDiff(definition, snapshot, options = {}) {
     const withSeeds = options.withSeeds;
     const prefix = options.prefix;
     const replace = options.replace === true;
+    const keep = options.keepSettings === true;
     let desiredSettings = definition.settings;
     let record;
     const errors = (snapshot.artifactErrors ?? []).filter((name) => name === "history/_workspace.jsonl" || name === "settings.json#preset_artifacts" || name === `settings.json#preset_artifacts.${presetId}`);
@@ -105,15 +108,18 @@ export async function computePresetDiff(definition, snapshot, options = {}) {
         throw new ParameterRefusal("invalid_manifest", "Supply complete templateDocuments for every declared template before computing desired artifact state.");
     }
     const includeSeeds = Boolean(withSeeds || record);
-    if (includeSeeds && [...secretPaths].some((name) => /^id_prefix(?:\.|$)/.test(name))) {
+    const sensitivePrefix = [...secretPaths].some((name) => /^id_prefix(?:\.|$)/.test(name));
+    if (includeSeeds && sensitivePrefix) {
         throw new ParameterRefusal("invalid_secret_reference", "A sensitive legacy prefix cannot generate public seed identifiers. Move the credential to settings.secret_references before comparing managed seeds.");
     }
     if (includeSeeds && !Array.isArray(declaredSeeds)) {
         throw new ParameterRefusal("invalid_manifest", "Supply the complete seedItems inventory, including an explicit empty array for a seedless preset, before comparing managed seeds.");
     }
+    const idPrefix = effectivePresetPrefix(desiredSettings.id_prefix, sensitivePrefix ? undefined : snapshot.settings, prefix, snapshot.prefixHasItems === true);
+    const settingsPatch = await choosePresetSettings({ ...desiredSettings, id_prefix: idPrefix }, snapshot.settings, { keep, usePreset: !keep, replace });
     const planInput = {
         presetId: presetId,
-        settings: { ...desiredSettings, id_prefix: prefix ?? desiredSettings.id_prefix },
+        settings: settingsPatch,
         templates: templateDocuments ?? {},
         // Selected inventories have already passed the array guard above. A
         // nullish fallback here is unreachable and leaves a zero V8 branch whose
@@ -280,7 +286,8 @@ export async function readWorkspaceSnapshot(pmDir, client) {
     }
     const seeds = Object.fromEntries(seedEntries);
     const seedTypes = ids.length > 0 ? await readSeedTypes(pmDir, client) : undefined;
-    return { settings, templateNames, templateDocuments, seeds, seedTypes, artifactErrors, applicationRecords: history.records };
+    const prefixHasItems = await presetPrefixHasItems(pmDir, settings, client);
+    return { settings, prefixHasItems, templateNames, templateDocuments, seeds, seedTypes, artifactErrors, applicationRecords: history.records };
 }
 /**
  * The parameterized diff surface both diff commands share.

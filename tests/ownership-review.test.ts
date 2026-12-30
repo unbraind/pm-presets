@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { stripTypeScriptTypes, syncBuiltinESMExports } from "node:module";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { PmClient, createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
+import { PmClient, createExtensionCommandSdk, serializeItemDocument } from "@unbrained/pm-cli/sdk";
 import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
 import mod from "../src/index.ts";
 import { requirePresetDefinition, validateAllPresets } from "../src/catalog.ts";
@@ -18,6 +18,7 @@ import { PRESET_PARAMETERS } from "../src/registry.ts";
 import { PRESET_SEEDS } from "../src/seeds.ts";
 import { trackerBytes } from "./fixtures/params-secret-oracle.ts";
 import { captureAdmissionRealm, acquireApplyAdmission, ApplyAdmissionRefusal } from "../src/apply-admission.ts";
+import { computePresetDiff, readWorkspaceSnapshot } from "../src/diff.ts";
 import { buildExportedPreset } from "../src/export.ts";
 import { admitSettingsOwnership, verifiedArtifactOwnership, seedOwnershipProven, refuseReservedSeedIdentity, isArtifactCollision, requireArtifactOwnership } from "../src/artifact-ownership.ts";
 
@@ -74,6 +75,16 @@ test("property: random pre-existing trackers never grant ownership to collisions
     }
     const before = trackerBytes(pmRoot);
     let recovery: string[] = [];
+    if (mode === "settings") {
+      const prefix = JSON.parse(fs.readFileSync(join(pmRoot, "settings.json"), "utf8")).id_prefix;
+      await run(true, false, true);
+      assert.equal(trackerBytes(pmRoot), before);
+      await run(false, false, true);
+      const settings = JSON.parse(fs.readFileSync(join(pmRoot, "settings.json"), "utf8"));
+      assert.equal(settings.id_prefix, prefix);
+      assert.ok(settings.preset_artifacts["indie-dev"].seedIds.every((seedId: string) => seedId.startsWith(prefix)));
+      continue;
+    }
     if (mode === "partial") {
       await run(true, true); assert.equal(trackerBytes(pmRoot), before);
       await run(false, true); assert.ok(fs.existsSync(join(pmRoot, "tasks", `${id}.toon`)));
@@ -84,7 +95,7 @@ test("property: random pre-existing trackers never grant ownership to collisions
         const refusal = error as { code: string; message: string };
         assert.equal(refusal.code, mode === "deleted" ? "artifact_recovery_required" : "artifact_conflict");
         if (mode === "deleted") recovery = /Run 'pm ([^']+)'/.exec(refusal.message)![1].split(" ");
-        assert.ok(refusal.message.includes(mode === "template" ? "templates/idea.json" : mode === "settings" ? "settings.json#/id_prefix" : id));
+        assert.ok(refusal.message.includes(mode === "template" ? "templates/idea.json" : id));
         return true;
       });
       assert.equal(trackerBytes(pmRoot), before, "refusal must preserve every authoritative document and audit stream");
@@ -97,6 +108,132 @@ test("property: random pre-existing trackers never grant ownership to collisions
       await run(false, true);
     }
   }
+});
+
+for (const prefix of ["demo-", "pm-"]) test(`a populated ${prefix} tracker keeps its prefix, seeds with it, and stays in sync on retry`, async (t) => {
+  const root = tempRoot(t, "preset-named-");
+  const client = await initClient(root, undefined, prefix);
+  const sdk = createExtensionCommandSdk(root, client);
+  const harness = await createExtensionTestHarness(mod, { name: "pm-presets", capabilities: ["commands", "schema"] });
+  silenceCommandLogs(t);
+  const existing = await client.create({ type: "Task", title: "Existing task" });
+  if (prefix === "pm-") {
+    const file = join(root, "tasks", existing.item.id);
+    fs.writeFileSync(`${file}.md`, serializeItemDocument({ metadata: existing.item, body: "" }, { format: "json_markdown" }));
+    fs.unlinkSync(`${file}.toon`);
+    fs.unlinkSync(join(root, "history", `${existing.item.id}.jsonl`));
+  }
+  const before = trackerBytes(root);
+  for (const dryRun of [true, false, false]) {
+    const applied = await harness.runCommand({ command: "presets apply", args: ["software-sprint"], options: { dryRun, withSeeds: true }, pmRoot: root, sdk });
+    assert.equal(applied.exitCode ?? 0, 0);
+    if (dryRun) assert.equal(trackerBytes(root), before);
+  }
+  const settings = JSON.parse(fs.readFileSync(join(root, "settings.json"), "utf8"));
+  assert.equal(settings.id_prefix, prefix);
+  assert.ok(settings.preset_artifacts["software-sprint"].seedIds.every((id: string) => id.startsWith(prefix)));
+  assert.equal((await client.get(existing.item.id)).item.id, existing.item.id);
+  const diff = await harness.runCommand({ command: "presets diff", args: ["software-sprint"], options: { strict: true }, pmRoot: root, sdk });
+  assert.equal(diff.exitCode ?? 0, 0);
+});
+
+test("an unreadable item inventory never authorizes replacing the default prefix", async (t) => {
+  const root = tempRoot(t, "preset-prefix-unreadable-");
+  const client = await initClient(root);
+  const sdk = createExtensionCommandSdk(root, client);
+  fs.rmdirSync(join(root, "tasks"));
+  fs.writeFileSync(join(root, "tasks"), "fixture");
+  const definition = requirePresetDefinition("software-sprint");
+  const before = trackerBytes(root);
+  await assert.rejects(() => applyPreset({ command: "presets apply", args: ["software-sprint"], options: { dryRun: true }, global: {}, pm_root: root, sdk },
+    { label: "Sprint", settings: definition.settings, templates: {}, nextSteps: [] }), { code: "artifact_unreadable" });
+  assert.equal(trackerBytes(root), before);
+});
+
+test("an explicit prefix becomes the tracker prefix for diff and reapply", async (t) => {
+  silenceCommandLogs(t);
+  const definition = requirePresetDefinition("software-sprint");
+  const input = { label: "Sprint", presetId: "software-sprint", settings: definition.settings, templates: definition.templateDocuments!, nextSteps: [] };
+  for (const prefix of ["new-", "pm-"]) {
+    const root = tempRoot(t, "preset-prefix-choice-");
+    const client = await initClient(root, undefined, "demo-");
+    const sdk = createExtensionCommandSdk(root, client);
+    const context = { command: "sprint-setup", args: [], options: {}, global: {}, pm_root: root, sdk };
+    await applyPreset({ ...context, options: { prefix } }, input);
+    assert.equal((await computePresetDiff(definition, await readWorkspaceSnapshot(root, client))).inSync, true);
+    await applyPreset(context, input);
+    assert.equal(JSON.parse(fs.readFileSync(join(root, "settings.json"), "utf8")).id_prefix, prefix);
+  }
+});
+
+test("settings conflicts list both values and allow keeping or replacing the settings", async (t) => {
+  silenceCommandLogs(t);
+  const definition = requirePresetDefinition("software-sprint");
+  for (const resolution of [{ keepSettings: true }, { usePresetSettings: true }, { replace: true }]) {
+    const root = tempRoot(t, "preset-settings-choice-");
+    fs.mkdirSync(join(root, "locks", "pm-presets-apply-claims"), { recursive: true });
+    const client = await initClient(root);
+    const sdk = createExtensionCommandSdk(root, client);
+    await sdk.mutateWorkspaceSettings({ operationId: "customize-settings", mutate: (current) => ({
+      ...current,
+      governance: { ...current.governance, preset: "strict", create_default_type: "Issue" },
+      validation: { ...current.validation, sprint_release_format: "strict_error" },
+    }) });
+    const input = { label: "Sprint", presetId: "software-sprint", settings: definition.settings, templates: definition.templateDocuments!, nextSteps: [] };
+    const run = (options: Record<string, unknown>) => applyPreset({ command: "presets apply", args: ["software-sprint"], options, global: {}, pm_root: root, sdk }, input);
+    const before = trackerBytes(root);
+    for (const dryRun of [true, false]) {
+      await assert.rejects(() => run({ dryRun }), (error: unknown) => {
+        assert.match(String(error), /artifact_conflict/);
+        assert.match(String(error), /governance\/preset.*"strict".*"default"/);
+        assert.match(String(error), /governance\/create_default_type.*"Issue".*"Task"/);
+        assert.match(String(error), /validation\/sprint_release_format.*"strict_error".*"warn"/);
+        assert.match(String(error), /--keep-settings.*--use-preset-settings/s);
+        return true;
+      });
+      assert.equal(trackerBytes(root), before);
+    }
+    await assert.rejects(() => run({ force: true, dryRun: true }), { code: "artifact_conflict" });
+    await assert.rejects(() => run({ keepSettings: true, usePresetSettings: true, dryRun: true }), /Choose either --keep-settings or --use-preset-settings/);
+    await run({ ...resolution, dryRun: true });
+    assert.equal(trackerBytes(root), before);
+    await run(resolution);
+    const settings = JSON.parse(fs.readFileSync(join(root, "settings.json"), "utf8"));
+    assert.deepEqual([settings.governance.preset, settings.governance.create_default_type, settings.validation.sprint_release_format],
+      resolution.keepSettings ? ["strict", "Issue", "strict_error"] : ["default", "Task", "warn"]);
+    assert.equal(settings.testing.record_results_to_items, true);
+    assert.ok(fs.existsSync(join(root, "templates", "task.json")));
+  }
+});
+
+test("settings choices redact conflicting external references and can retain them", async (t) => {
+  const root = tempRoot(t, "preset-settings-reference-");
+  const client = await initClient(root, undefined, "demo-");
+  const sdk = createExtensionCommandSdk(root, client);
+  silenceCommandLogs(t);
+  await sdk.mutateWorkspaceSettings({ operationId: "local-reference", mutate: (current) => ({
+    ...current, secret_references: { alert: "@ALERT_TOKEN", deploy: "@LOCAL_TOKEN" },
+  }) });
+  const definition = requirePresetDefinition("software-sprint");
+  const input = {
+    label: "Sprint", presetId: "software-sprint",
+    settings: { ...definition.settings, secret_references: { deploy: "@PRESET_TOKEN" } },
+    templates: definition.templateDocuments!, nextSteps: [],
+  };
+  const context = { command: "presets apply", args: ["software-sprint"], options: {}, global: {}, pm_root: root, sdk };
+  const before = trackerBytes(root);
+  await assert.rejects(() => applyPreset({ ...context, options: { dryRun: true } }, input), (error: unknown) => {
+    assert.match(String(error), /secret_references\/deploy: current \[redacted\], preset \[redacted\]/);
+    assert.doesNotMatch(String(error), /LOCAL_TOKEN|ALERT_TOKEN|PRESET_TOKEN/);
+    return true;
+  });
+  assert.equal(trackerBytes(root), before);
+  await applyPreset({ ...context, options: { keepSettings: true } }, input);
+  assert.deepEqual(JSON.parse(fs.readFileSync(join(root, "settings.json"), "utf8")).secret_references,
+    { deploy: "@LOCAL_TOKEN", alert: "@ALERT_TOKEN" });
+  await applyPreset({ ...context, options: { usePresetSettings: true } }, input);
+  assert.deepEqual(JSON.parse(fs.readFileSync(join(root, "settings.json"), "utf8")).secret_references,
+    { deploy: "@PRESET_TOKEN", alert: "@ALERT_TOKEN" });
 });
 
 test("setup alias refuses explicit seed enrollment before changing tracker state", async (t) => {

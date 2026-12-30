@@ -4,10 +4,15 @@ Requires pm CLI **2026.10.25 or newer** for complete artifact reconciliation and
 
 All 7 official [pm-cli](https://github.com/unbraind/pm-cli) workspace presets in one package.
 
-Install once, get all preset setup commands:
+## Quick start
+
+Run these commands in your project to initialize a tracker, install the package
+for this project, and apply your first preset.
 
 ```bash
-pm package install github.com/unbraind/pm-presets --project
+pm init demo --defaults
+pm package install npm:pm-presets --project
+pm presets apply software-sprint
 ```
 
 ## Available Presets
@@ -26,31 +31,17 @@ Run `pm presets list` for the full, machine-readable catalog.
 
 ## Usage
 
-1. Initialize a pm workspace in your project:
-
-   ```bash
-   pm init
-   ```
-
-2. Apply a preset:
-
-   ```bash
-   pm triage-setup        # strict bug triage
-   pm indie-setup         # minimal solo dev
-   pm oss-setup           # open-source project
-   pm sprint-setup        # software sprint
-   pm roadmap-setup       # startup roadmap
-   pm kanban-setup        # continuous-flow kanban
-   pm agent-setup        # AI agent project management
-   ```
+Use the setup command from the table or run `pm presets apply <id>`.
 
 All setup commands share the same flags:
 
 | Flag | Short | Description |
 |---|---|---|
-| `--force` | `-f` | Reconcile changed preset templates and managed seed contents |
+| `--force` | `-f` | Reconcile changed settings, templates and seeds with recorded preset ownership |
 | `--dry-run` | `-n` | Preview artifacts; the host audit may create a lock file |
-| `--prefix` | `-p` | Override the id_prefix in settings.json |
+| `--prefix` | `-p` | Set a different workspace prefix explicitly |
+| `--keep-settings` | | Keep conflicting workspace settings and apply the remaining changes |
+| `--use-preset-settings` | | Use preset values for conflicting workspace settings |
 | `--param <name>=<value>` | | Supply a declared preset parameter (repeatable; see [Preset parameters](#preset-parameters)) |
 | `--params-file <file>` | | Read parameter values from a JSON object file |
 
@@ -81,8 +72,8 @@ all commands accept `--help`. An unknown preset id exits with code `3`
 ```bash
 pm presets list
 pm presets show software-sprint --json
-pm presets diff software-sprint           # what would change if I applied it?
-pm presets diff software-sprint --strict  # exit 4 if the workspace has drifted
+pm presets diff software-sprint
+pm presets diff software-sprint --strict
 pm presets validate
 pm presets apply software-sprint --dry-run
 pm presets apply software-sprint --replace  # clean reset of governance/validation/testing
@@ -104,7 +95,7 @@ identical behavior):
 ```bash
 pm presets --list
 pm presets --diff software-sprint --strict
-pm presets --custom our-config --output our-config.preset.json
+pm presets --custom team-config --output team-config.preset.json
 ```
 
 Specify exactly one of `--list`, `--diff`, or `--custom` per invocation.
@@ -127,13 +118,22 @@ plus:
   writing templates or creating seeds; an unavailable audit capability fails closed.
 - `settings.json` is **deep-merged** by default — the preset's keys are layered
   over your existing settings, so unrelated config (telemetry, locks, etc.) is
-  preserved.
+  preserved. Apply and diff keep a tracker-owned prefix. An empty tracker with
+  the untouched host default prefix can use the preset's prefix. Use
+  `--prefix` to choose a different prefix explicitly. Existing item IDs stay
+  the same.
+- A settings conflict lists the paths and both values. Rerun the same command
+  with `--keep-settings` to keep those settings or with `--use-preset-settings`
+  to take the preset's values. Add `--force` if you also want to reconcile
+  changed templates or seeds that the preset owns. Use `--keep-settings` with
+  diff to compare that choice.
 - `--replace` instead **swaps the `governance` / `validation` / `testing` trees
   wholesale** with the preset's trees — resetting omitted keys to host defaults
   and deriving named governance policies, for a clean reset. The host serializer
   preserves unrelated top-level settings. Omitted raw keys inside the three
   replaced trees are removed. Unowned top-level settings (`telemetry`, `locks`,
-  …) remain preserved in both modes; the preset still sets `id_prefix`.
+  …) remain preserved in both modes. `--replace` is the explicit choice to reset
+  those three trees, including with `--keep-settings`.
 - Existing templates are skipped only when their complete JSON documents already
   match. A non-force apply that would leave changed templates or managed seeds
   returns `stale_artifacts` (exit 2), naming their relative paths, before changing
@@ -159,8 +159,8 @@ Invalid inputs still refuse with a typed error. Unreadable artifacts remain
 named drift and can never produce a synchronized result.
 
 ```bash
-# Fail a compliance/CI job if the workspace drifts from the locked preset:
-pm presets diff bug-triage --strict || echo "workspace drifted!"
+# Exit 4 if the workspace has drifted.
+pm presets diff software-sprint --strict
 ```
 
 ### Exporting your own config: `presets export`
@@ -171,17 +171,15 @@ every installed template). Write it to stdout (use `--json` for clean,
 pipeable output) or to a file with `--output`:
 
 ```bash
-pm presets apply bug-triage          # start from a bundled preset
-# ...customize settings.json and templates by hand...
-pm presets export our-config --output our-config.preset.json --display-name "Our Team Config"
+pm presets export our-config --output sprint-export.preset.json --display-name "Our Team Config"
 ```
 
 Use the file in another workspace, or check in CI that one still follows it:
 
 ```bash
-pm presets apply --file our-config.preset.json --dry-run
-pm presets apply --file our-config.preset.json
-pm presets diff --file our-config.preset.json --strict   # exit 4 after a change
+pm presets apply --file sprint-export.preset.json --dry-run
+pm presets apply --file sprint-export.preset.json
+pm presets diff --file sprint-export.preset.json --strict
 ```
 
 `apply --file` takes `id_prefix`, `governance`, `validation` and `testing` and every
@@ -231,21 +229,21 @@ agent-workflow `AgentRun` seeds are created with their registered item types.
 A preset can declare **typed parameters** once in a manifest and reference them
 with `${param:<name>}` binding occurrences in its settings patch, template
 options and seed items. One supplied value then reaches **every** declared
-occurrence — the `startup-roadmap` preset, for example, uses its `projectKey`
-parameter for the `id_prefix`, the roadmap template prose, and its starter
-initiative seed:
+occurrence. The `startup-roadmap` preset uses `projectKey` to propose a prefix,
+fill in roadmap template prose, and name its starter initiative. Apply keeps
+the `demo-` prefix from the quick start.
 
 ```bash
-# Default resolution (projectKey defaults to "road"):
-pm presets apply startup-roadmap
+# Switch from sprint to roadmap using the preset settings and templates.
+pm presets apply startup-roadmap --force
 
 # Inspect the changed templates before reconciling owned artifacts:
 pm presets diff startup-roadmap --param projectKey=acme
-# One supplied value reaches every occurrence (prefix becomes "acme-",
-# templates record "acme" under "## Project", the seed title names the acme project):
+# Update the template prose and seed title to use "acme".
 pm presets apply startup-roadmap --param projectKey=acme --with-seeds --force
 
-# Values can also come from a JSON file:
+# Values can also come from a JSON file.
+printf '%s\n' '{"projectKey":"acme"}' > params.json
 pm presets diff startup-roadmap --params-file params.json
 pm presets apply startup-roadmap --params-file params.json --force
 ```
@@ -323,15 +321,12 @@ preset's seed bindings, and threads the same effective values through the
 settings merge, the template writes and the seed creation — editing the params
 file mid-apply cannot split your workspace across two values.
 
-**Ownership and recovery.** Existing item ids, template names and customized
-settings are preserved unless recorded preset provenance proves ownership.
-**Upgrading:** workspaces configured by earlier pm-presets versions carry no
-provenance. Their templates and customized settings are unowned, so the first
-re-apply with this version refuses them with `artifact_conflict`, even when the
-contents match. Move or remove those templates and reset customized leaves before
-that apply, or keep the current configuration and only run `pm presets diff`.
-`--force` reconciles owned drift; an unowned collision returns `artifact_conflict`
-with its exact id or path. A missing managed seed with retained history returns
+**Ownership and recovery.** Existing template names and seed IDs require
+recorded preset provenance before apply can change them. Templates installed
+by versions that lacked provenance may need to be moved or removed before
+re-applying. A collision with an unowned template or seed returns
+`artifact_conflict` with its exact path or ID. `--force` reconciles owned
+templates and seeds. A missing managed seed with retained history returns
 `artifact_recovery_required` with a native `pm restore <id> <timestamp>` command
 for its latest verified materialized state. Run that
 command, inspect the restored item and retry; keep the history. Ownership metadata
@@ -362,21 +357,24 @@ projection may keep the authored `${param:...}` occurrence for an unanswered par
 
 ## Presets in Detail
 
+The examples below continue in the same project. They use `--force` to switch
+presets and update templates that the package installed earlier.
+
 ### bug-triage
 
 **Governance:** custom strict-close — progressive creation with strict ownership and close validation.
 
 **Templates:** `incident`, `hotfix-task`, `regression`
 
-**Default id_prefix:** `bug-`
+**Preset prefix:** `bug-`
 
 Best for on-call teams and incident response workflows that need full audit trails.
 
 ```bash
-pm triage-setup
-pm create --template incident
-pm create --template hotfix-task
-pm create --template regression
+pm triage-setup --force
+pm create --template incident --title "Investigate production incident"
+pm create --template hotfix-task --title "Ship incident hotfix"
+pm create --template regression --title "Fix regression"
 ```
 
 ### indie-dev
@@ -385,14 +383,14 @@ pm create --template regression
 
 **Templates:** `idea`, `task`
 
-**Default id_prefix:** `indie-`
+**Preset prefix:** `indie-`
 
 Best for solo developers who want lightweight task tracking with zero ceremony.
 
 ```bash
-pm indie-setup
-pm create --template idea
-pm create --template task
+pm indie-setup --force
+pm create --template idea --title "Evaluate new idea"
+pm create --template task --title "Ship the next task"
 ```
 
 ### open-source
@@ -401,15 +399,15 @@ pm create --template task
 
 **Templates:** `bug-report`, `feature-request`, `good-first-issue`
 
-**Default id_prefix:** `oss-`
+**Preset prefix:** `oss-`
 
 Best for open-source maintainers handling community submissions and milestone releases.
 
 ```bash
-pm oss-setup
-pm create --template bug-report
-pm create --template feature-request
-pm create --template good-first-issue
+pm oss-setup --force
+pm create --template bug-report --title "Investigate community bug"
+pm create --template feature-request --title "Evaluate feature request"
+pm create --template good-first-issue --title "Prepare contributor task"
 ```
 
 ### software-sprint
@@ -418,16 +416,16 @@ pm create --template good-first-issue
 
 **Templates:** `epic`, `feature`, `task`, `bug`
 
-**Default id_prefix:** `sprint-`
+**Preset prefix:** `sprint-`
 
 Best for engineering teams running two-week sprints with epics and features.
 
 ```bash
-pm sprint-setup
-pm create --template epic
-pm create --template feature
-pm create --template task
-pm create --template bug
+pm sprint-setup --force
+pm create --template epic --title "Plan sprint epic"
+pm create --template feature --title "Build sprint feature"
+pm create --template task --title "Run the sprint acceptance checks"
+pm create --template bug --title "Fix sprint bug"
 ```
 
 ### startup-roadmap
@@ -436,15 +434,15 @@ pm create --template bug
 
 **Templates:** `initiative`, `feature`, `milestone`
 
-**Default id_prefix:** `road-`
+**Preset prefix:** `road-`
 
 Best for startups building investor-facing roadmaps with quarterly planning.
 
 ```bash
-pm roadmap-setup
-pm create --template initiative
-pm create --template feature
-pm create --template milestone
+pm roadmap-setup --force
+pm create --template initiative --title "Plan strategic initiative"
+pm create --template feature --title "Scope the onboarding roadmap"
+pm create --template milestone --title "Commit roadmap milestone"
 ```
 
 ### kanban
@@ -453,27 +451,23 @@ pm create --template milestone
 
 **Templates:** `card`, `expedite`, `blocked`
 
-**Default id_prefix:** `kan-`
+**Preset prefix:** `kan-`
 
 Best for teams that pull work through backlog, ready, in-progress, review, and done columns.
 
 ```bash
-pm kanban-setup
-pm create --template card
-pm create --template expedite
-pm create --template blocked
+pm kanban-setup --force
+pm create --template card --title "Pull a card onto the board"
+pm create --template expedite --title "Expedite urgent work"
+pm create --template blocked --title "Review a blocked card"
 ```
 
 ## Migration from legacy individual preset packages
 
-If you previously installed individual preset packages, uninstall those legacy
-entries shown by `pm package list --project` and install `pm-presets` instead:
-
-```bash
-pm package list --project
-pm package uninstall <legacy-preset-package> --project
-pm package install github.com/unbraind/pm-presets --project
-```
+If you previously installed individual preset packages, list them with
+`pm package list --project`. Run `pm package uninstall NAME --project` for
+each legacy entry, using its listed package name. Then install
+`pm package install npm:pm-presets --project`.
 
 The preset commands are identical — only the package name changed.
 
@@ -494,7 +488,7 @@ Run representative agent workflows before changing your workspace:
 ```bash
 pm presets simulate bug-triage
 pm presets simulate indie-dev --json
-pm presets simulate software-sprint --scenarios create-task,claim-start --json
+pm presets simulate software-sprint --json
 ```
 
 Suite version 1 applies the same bundled setup handler as `presets apply`, then
