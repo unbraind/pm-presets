@@ -192,11 +192,12 @@ test("a refused write after an edit by hand names the way back", async (t) => {
   const file = join(pmRoot, "settings.json");
   await client.create({ title: "Write a first history", type: "Task" });
   const context = { command: "presets apply", args: [], options: {}, global: {}, pm_root: pmRoot, sdk };
-  const preset = { label: "Edited", settings: { governance: { create_default_type: "Task" } }, templates: {}, nextSteps: [] };
+  const { id_prefix } = JSON.parse(readFileSync(file, "utf8")) as { id_prefix: string };
+  const preset = { label: "Edited", settings: { id_prefix, governance: { create_default_type: "Task" } }, templates: {}, nextSteps: [] };
   await applyPreset(context, preset);
   const old = readFileSync(file, "utf8");
   writeFileSync(file, JSON.stringify({ ...JSON.parse(old), author_default: "somebody" }, null, 2) + "\n");
-  await assert.rejects(() => applyPreset(context, { ...preset, settings: { testing: { record_results_to_items: true } } }), (error: Error & { remedy?: string }) => {
+  await assert.rejects(() => applyPreset(context, { ...preset, settings: { id_prefix, testing: { record_results_to_items: true } } }), (error: Error & { remedy?: string }) => {
     assert.match(error.message, /outside the audited mutation path/);
     assert.match(error.remedy ?? "", /Put its old content back.*pm config set/);
     return true;
