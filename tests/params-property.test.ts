@@ -124,7 +124,8 @@ async function assertValueReachedEveryOccurrence(pmDir: string, value: string, k
     const serialized = JSON.stringify(options);
     assert.ok(!serialized.includes("${param:"), `template ${name} must not keep binding syntax: ${serialized}`);
     if (name !== "milestone") {
-      assert.ok(String(options.body ?? "").includes(`## Project\n${value}`), `template ${name} body occurrence must carry ${value}`);
+      // Compare the whole line: a short value is contained in many longer ones.
+      assert.equal(/^## Project\n(.*)$/m.exec(String(options.body ?? ""))?.[1], value, `template ${name} body occurrence must carry ${value}`);
     }
   }
 }
@@ -313,8 +314,8 @@ test("model-based property sequences round-trip parameters through the SDK again
     }
   }
   assert.ok(history.length > Math.min(50, SEQUENCE_COUNT / 10), `expected many applied sequences, got ${history.length}`);
-  // The full depth must meet both rules for the prefix; a shorter run may miss the rarer one.
-  if (SEQUENCE_COUNT >= 500) assert.ok(checked.kept > 0 && checked.proposed > 0, JSON.stringify(checked));
+  // The default seed meets both rules for the prefix at full depth. Another seed or a shorter run may miss the rarer one.
+  if (SEQUENCE_COUNT >= 500 && process.env.PM_PRESETS_PROPERTY_SEED === undefined) assert.ok(checked.kept > 0 && checked.proposed > 0, JSON.stringify(checked));
 });
 
 test("synthetic manifests resolve to the generator's expected strings or typed refusals", async () => {
