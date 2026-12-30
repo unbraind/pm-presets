@@ -2,20 +2,19 @@ id: pm-l0ct
 title: Preserve tracker prefixes when applying presets
 description: ""
 type: Issue
-status: in_progress
+status: open
 priority: 1
 tags: []
 created_at: "2026-12-30T05:20:30.334Z"
-updated_at: "2026-12-30T05:48:05.461Z"
-assignee: codex-agent
-claim_principal: codex-agent
+updated_at: "2026-12-30T05:52:44.395Z"
 author: codex-agent
-comments[5]{created_at,author,text}:
+comments[6]{created_at,author,text}:
   "2026-12-30T05:29:11.415Z",codex-agent,"Published 2026.12.29 rejects named trackers in dry-run and apply, while bare init on an empty tracker takes the preset prefix successfully. Three new real SDK regressions failed on the original code: named tracker apply, explicit prefix override, and a complete settings choice. Baseline README replay completed five of seventeen blocks. Failures included overlapping managed templates, missing create titles, the missing params fixture, an invalid migration placeholder, and an intentional simulation exit 4."
   "2026-12-30T05:38:09.627Z",codex-agent,"A named workspace keeps its prefix, including for newly enrolled seeds. An empty tracker with the untouched host default can still adopt the preset prefix, while a populated one keeps it. The retry flags distinguish keeping conflicts, choosing preset values, and forcing reconciliation of owned artifacts. Replacement explicitly resets governance, validation, and testing. CLI verification also exposed a restore-marker replay error in preset history; the new native snapshot test failed before the history fix."
   "2026-12-30T05:43:42.951Z",codex-agent,"Final regression set: all ten changed or new cases failed with the original implementation restored in a disposable copy. The linked targeted command passed 55 tests with the fix. On the released host, named init with and without defaults and named trackers with existing items failed in both apply modes before the fix. Bare empty init already succeeded. A populated default-prefix tracker previously changed its prefix and now preserves it. The customized tracker listed governance preset and validation policy choices, kept its SupportCase item type, refused force alone, and accepted either explicit settings choice. Strict diff, workspace position, repeated apply, audited snapshot restore, reapply, and strict health passed. The host rejects project extension symlinks in snapshots, so the restore witness captured the tracker before install and removed and reinstalled the package around the restore."
   "2026-12-30T05:45:18.399Z",codex-agent,"README verification ran every shell block in order in one empty non-Git project with an empty home. The original passed five of seventeen blocks. The corrected README passed all fourteen blocks against the packed candidate on pm CLI 2026.12.29. The install used the candidate archive in place of its npm source. Typecheck, build, lint, docstring and zero-duplication checks passed."
   "2026-12-30T05:48:05.461Z",codex-agent,"All seven presets passed dry-run, seeded apply, and strict diff on separate named trackers using the packed candidate and pm CLI 2026.12.29. The packed artifact apply/diff test also passed under Node and Bun."
+  "2026-12-30T05:52:40.251Z",codex-agent,"The ten regression cases passed together on the committed implementation. The broader packed privacy and parameter case hit its initial time limit, then passed in an isolated retry under Node and Bun in JSON and TOON. The four identity and history privacy checks passed with isolated user configuration. Local verification is complete and the item remains open for review."
 files[10]{path,scope}:
   src/application-history.ts,project
   src/artifact-ownership.ts,project
