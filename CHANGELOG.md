@@ -11,6 +11,10 @@
 
 - Test that the simulation passes on unexpected errors ([pm-simulation-other-errors](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/tasks/pm-simulation-other-errors.toon))
 
+### Dependencies
+
+- Bump the pm-toolchain group with 3 updates
+
 ## 2026.12.30 - 2026-12-30
 
 ### Fixed

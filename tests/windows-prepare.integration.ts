@@ -13,7 +13,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import test from "node:test";
 
 import { runPrepareMergeDriver } from "pm-ops/merge-driver";
@@ -24,7 +24,8 @@ test("the canonical installer survives spaces and literal percent-delimited PATH
   const marker = join(directory, "installed.txt");
   writeFileSync(join(directory, "pm.cmd"), '@echo off\r\n> "%PM_PRESETS_TEST_MARKER%" echo installed\r\n');
   t.after(() => rmSync(directory, { recursive: true, force: true }));
-  const environment = { ...process.env, PATH: directory, PATHEXT: ".CMD", PM_PRESETS_TEST_MARKER: marker };
+  // Without git on the PATH, pm-ops 2026.12.27 and newer skip the installation.
+  const environment = { ...process.env, PATH: `${directory}${delimiter}${process.env.PATH ?? ""}`, PM_PRESETS_TEST_MARKER: marker };
   assert.strictEqual(runPrepareMergeDriver(environment, "win32"), 0);
   assert.strictEqual(readFileSync(marker, "utf8").trim(), "installed");
 });
