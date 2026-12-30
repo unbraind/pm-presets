@@ -51,7 +51,8 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-const SEED = Number(process.env.PM_PRESETS_PROPERTY_SEED ?? "20261027");
+const DEFAULT_SEED = 20261027;
+const SEED = Number(process.env.PM_PRESETS_PROPERTY_SEED ?? DEFAULT_SEED);
 const SEQUENCE_COUNT = testDepth(520);
 const TRACKER_BATCH = 20;
 
@@ -315,7 +316,7 @@ test("model-based property sequences round-trip parameters through the SDK again
   }
   assert.ok(history.length > Math.min(50, SEQUENCE_COUNT / 10), `expected many applied sequences, got ${history.length}`);
   // The default seed meets both rules for the prefix at full depth. Another seed or a shorter run may miss the rarer one.
-  if (SEQUENCE_COUNT >= 500 && process.env.PM_PRESETS_PROPERTY_SEED === undefined) assert.ok(checked.kept > 0 && checked.proposed > 0, JSON.stringify(checked));
+  if (SEQUENCE_COUNT >= 500 && SEED === DEFAULT_SEED) assert.ok(checked.kept > 0 && checked.proposed > 0, JSON.stringify(checked));
 });
 
 test("synthetic manifests resolve to the generator's expected strings or typed refusals", async () => {
