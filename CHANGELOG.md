@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- The full property test expects the prefix rule from before \#353 ([pm-deep-prefix-model](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-deep-prefix-model.toon))
 - Preserve tracker prefixes when applying presets ([pm-l0ct](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-l0ct.toon))
 
 ## 2026.12.30 - 2026-12-30
