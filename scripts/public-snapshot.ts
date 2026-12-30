@@ -16,7 +16,7 @@ export async function withPublicSnapshot(
   const archive = spawnSync("git", ["archive", "--format=tar", ref, "--", ".agents/pm"], { maxBuffer: 32 * 1024 * 1024 });
   assert.equal(archive.status, 0, "Public tracker archive must succeed");
   const source = spawnSync("git", ["rev-parse", `${ref}^{commit}`], { encoding: "utf8" });
-  assert.equal(source.status, 0);
+  assert.equal(source.status, 0, "Public tracker ref must name a commit");
   const root = mkdtempSync(join(tmpdir(), `presets-public-${kind}-`));
   const pmRoot = join(root, ".agents", "pm");
 

@@ -11,8 +11,9 @@ export async function verifyCloseoutAttribution(pmRoot: string): Promise<string[
   const client = new sdk.PmClient({ pmRoot, noExtensions: true });
   const { items } = await client.listAllComplete();
   const registry = sdk.resolveRuntimeStatusRegistry((await sdk.readSettings(pmRoot)).schema);
+  const doneStatuses: ReadonlySet<unknown> = registry.terminal_done_statuses;
   return items.filter((item) => item.tags.includes("upstream:unresolved")
-    && registry.terminal_done_statuses.has(sdk.normalizeStatusInputWithRegistry(item.status, registry) ?? item.status))
+    && doneStatuses.has(sdk.normalizeStatusInputWithRegistry(item.status, registry)))
     .map(({ id }) => `${id}: unresolved upstream work cannot be attributed as delivered; reopen it or record verified upstream repair evidence before removing upstream:unresolved.`);
 }
 

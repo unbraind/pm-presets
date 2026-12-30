@@ -196,7 +196,30 @@ function collectSources(target: string): string[] {
   return found;
 }
 
-const expected = config.sources.flatMap((source) => collectSources(join(repoRoot, source)));
+/** Inventory every release script, including nested tools, before collection. */
+function collectReleaseScripts(): string[] {
+  return readdirSync(join(repoRoot, "scripts"), { recursive: true, withFileTypes: true })
+    .filter((entry) => !entry.isDirectory())
+    .map((entry) => relative(repoRoot, join(entry.parentPath, entry.name)).split(sep).join("/"))
+    // The runner starts V8 collection and is outside the measured processes.
+    .filter((file) => file !== "scripts/coverage-gate.ts");
+}
+
+if (!config.sources.includes("scripts")) {
+  console.error("coverage-gate: include the scripts directory in coverageGate.sources.");
+  process.exit(1);
+}
+if (([config.thresholds.lines, config.thresholds.branches, config.thresholds.functions] as unknown[]).some((value) => value !== 100)) {
+  console.error("coverage-gate: coverageGate.thresholds must be 100 for lines, branches and functions.");
+  process.exit(1);
+}
+if ((config.ignore ?? []).some((file) => resolve(repoRoot, file).startsWith(join(repoRoot, "scripts") + sep))) {
+  console.error("coverage-gate: release scripts cannot be excluded through coverageGate.ignore.");
+  process.exit(1);
+}
+const expected = [...new Set(config.sources.flatMap((source) => source === "scripts"
+  ? collectReleaseScripts()
+  : collectSources(join(repoRoot, source))))];
 const exempt = new Set(config.ignore ?? []);
 const required = expected.filter((file) => !exempt.has(file));
 
