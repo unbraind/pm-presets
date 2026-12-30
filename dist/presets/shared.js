@@ -15,7 +15,7 @@ import { CommandError, EXIT_CODE } from "./errors.js";
 import { normalizeTemplateName } from "./template-document.js";
 import { PRESET_REGISTRY } from "../registry.js";
 import { resolvedSeedsForPreset } from "../seeds.js";
-import { isArtifactCollision, seedOwnershipProven, initialPresetSettings, admitSettingsOwnership, effectivePresetPrefix, verifiedArtifactOwnership, requireArtifactOwnership, refuseReservedSeedIdentity } from "../artifact-ownership.js";
+import { PREFIX_ARTIFACT, TRACKER_PREFIX, isArtifactCollision, seedOwnershipProven, initialPresetSettings, admitSettingsOwnership, effectivePresetPrefix, verifiedArtifactOwnership, requireArtifactOwnership, refuseReservedSeedIdentity } from "../artifact-ownership.js";
 import { acquireApplyAdmission } from "../apply-admission.js";
 import { createRequire } from "node:module";
 import { resolveSimulationSdk } from "../sdk-loader.js";
@@ -290,7 +290,10 @@ export async function applyPreset(context, input) {
         const hasItems = prefixOverride === undefined && await presetPrefixHasItems(pmDir, currentStored, client);
         const prefix = effectivePresetPrefix(effectiveSettings.id_prefix, currentStored, prefixOverride, hasItems);
         const settingOptions = { keep: keepSettings, usePreset, replace, forcedOwnership: force ? admittedOwnership : undefined };
-        const settingsPatch = await choosePresetSettings({ ...effectiveSettings, id_prefix: prefix }, currentStored, settingOptions);
+        const proposedSettings = { ...effectiveSettings, id_prefix: prefix };
+        if (!keepSettings)
+            assertWritableReferenceKeys(currentStored, mergePresetSettings(currentStored, proposedSettings, replace));
+        const settingsPatch = await choosePresetSettings(proposedSettings, currentStored, settingOptions);
         const plannedSeeds = admittedRecord && !seeds ? resolvedSeedsForPreset(presetId, parameterValues) : seeds;
         const seedTypes = plannedSeeds?.length ? await readSeedTypes(pmDir, client) : undefined;
         const desired = await computeDesiredPresetState({ settings: settingsPatch, templates: effectiveTemplates, presetId, seeds: plannedSeeds, record: admittedRecord, replace, seedTypes });
@@ -299,7 +302,7 @@ export async function applyPreset(context, input) {
         resolveSettingsWithParameters([], {}, effectivePatch);
         assertWritableReferenceKeys(currentStored, mergePresetSettings(currentStored, effectivePatch, replace));
         /** Identify changes the caller explicitly authorized. */
-        const approve = (artifact) => (artifact === "settings.json#/id_prefix" && prefixOverride !== undefined)
+        const approve = (artifact) => (artifact === PREFIX_ARTIFACT && prefixOverride !== undefined)
             || usePreset || (replace && replacedSetting(artifact.slice("settings.json#".length)));
         const templates = desired.templates.map(({ filename, document: template }) => {
             const normalizedName = normalizeTemplateName(template.name);
@@ -347,7 +350,7 @@ export async function applyPreset(context, input) {
                 operationId: `pm-presets-${presetId ?? "custom"}-${randomUUID()}`,
                 dryRun,
                 ...(replace ? { replaceSubtrees: REPLACE_SETTINGS_TREES } : {}),
-                mutate: (current) => {
+                mutate: async (current) => {
                     // The host owns this settings audit lock. Inspect its same raw file:
                     // the typed host projection omits extension reference fields. Never
                     // rotate a pre-existing literal into append-only before/after history.
@@ -360,11 +363,15 @@ export async function applyPreset(context, input) {
                     if (!artifactValuesEqual(ownArtifact(stored, "preset_ownership") ?? {}, admittedOwnership))
                         throw new ParameterRefusal("invalid_artifact_record", "Preset provenance changed before the audited write; re-diff before retrying.");
                     if (fs.statSync(historyPath, { throwIfNoEntry: false })?.size !== historyBytes || !artifactValuesEqual(stored, currentStored)) {
-                        throw new ParameterRefusal("artifact_conflict", "Workspace settings changed while planning. Review the current settings and retry.");
+                        const lockedPatch = await choosePresetSettings(proposedSettings, stored, settingOptions);
+                        if (stored.id_prefix !== currentStored.id_prefix || !artifactValuesEqual(lockedPatch, settingsPatch)) {
+                            throw new ParameterRefusal("artifact_conflict", "Settings used by the preset changed while planning. Review the current settings and retry.");
+                        }
                     }
                     const ownership = admitSettingsOwnership({ ...stored, ...current }, mergedSettings, admittedOwnership, initialSettings, Object.keys(effectivePatch), approve);
-                    if (prefix === currentStored.id_prefix && !Object.hasOwn(admittedOwnership, "settings.json#/id_prefix"))
-                        delete ownership["settings.json#/id_prefix"];
+                    if (prefixOverride !== undefined || (prefix === currentStored.id_prefix && admittedOwnership[PREFIX_ARTIFACT] !== true)) {
+                        ownership[PREFIX_ARTIFACT] = TRACKER_PREFIX;
+                    }
                     for (const [id, token] of seedTokens)
                         ownership[`items/${id}`] = token;
                     writtenOwnership = ownership;

@@ -18,6 +18,7 @@ import { PRESET_PARAMETERS } from "../src/registry.ts";
 import { PRESET_SEEDS } from "../src/seeds.ts";
 import { trackerBytes } from "./fixtures/params-secret-oracle.ts";
 import { captureAdmissionRealm, acquireApplyAdmission, ApplyAdmissionRefusal } from "../src/apply-admission.ts";
+import { computePresetDiff, readWorkspaceSnapshot } from "../src/diff.ts";
 import { buildExportedPreset } from "../src/export.ts";
 import { admitSettingsOwnership, verifiedArtifactOwnership, seedOwnershipProven, refuseReservedSeedIdentity, isArtifactCollision, requireArtifactOwnership } from "../src/artifact-ownership.ts";
 
@@ -130,15 +131,33 @@ for (const prefix of ["demo-", "pm-"]) test(`a populated ${prefix} tracker keeps
   assert.equal(diff.exitCode ?? 0, 0);
 });
 
-test("an explicit prefix can replace a tracker-owned prefix", async (t) => {
-  const root = tempRoot(t, "preset-prefix-choice-");
-  const client = await initClient(root, undefined, "demo-");
+test("an unreadable item inventory never authorizes replacing the default prefix", async (t) => {
+  const root = tempRoot(t, "preset-prefix-unreadable-");
+  const client = await initClient(root);
   const sdk = createExtensionCommandSdk(root, client);
+  fs.rmdirSync(join(root, "tasks"));
+  fs.writeFileSync(join(root, "tasks"), "fixture");
+  const definition = requirePresetDefinition("software-sprint");
+  const before = trackerBytes(root);
+  await assert.rejects(() => applyPreset({ command: "presets apply", args: ["software-sprint"], options: { dryRun: true }, global: {}, pm_root: root, sdk },
+    { label: "Sprint", settings: definition.settings, templates: {}, nextSteps: [] }), { code: "artifact_unreadable" });
+  assert.equal(trackerBytes(root), before);
+});
+
+test("an explicit prefix becomes the tracker prefix for diff and reapply", async (t) => {
   silenceCommandLogs(t);
   const definition = requirePresetDefinition("software-sprint");
-  await applyPreset({ command: "sprint-setup", args: [], options: { prefix: "new-" }, global: {}, pm_root: root, sdk },
-    { label: "Sprint", presetId: "software-sprint", settings: definition.settings, templates: definition.templateDocuments!, nextSteps: [] });
-  assert.equal(JSON.parse(fs.readFileSync(join(root, "settings.json"), "utf8")).id_prefix, "new-");
+  const input = { label: "Sprint", presetId: "software-sprint", settings: definition.settings, templates: definition.templateDocuments!, nextSteps: [] };
+  for (const prefix of ["new-", "pm-"]) {
+    const root = tempRoot(t, "preset-prefix-choice-");
+    const client = await initClient(root, undefined, "demo-");
+    const sdk = createExtensionCommandSdk(root, client);
+    const context = { command: "sprint-setup", args: [], options: {}, global: {}, pm_root: root, sdk };
+    await applyPreset({ ...context, options: { prefix } }, input);
+    assert.equal((await computePresetDiff(definition, await readWorkspaceSnapshot(root, client))).inSync, true);
+    await applyPreset(context, input);
+    assert.equal(JSON.parse(fs.readFileSync(join(root, "settings.json"), "utf8")).id_prefix, prefix);
+  }
 });
 
 test("settings conflicts list both values and allow keeping or replacing the settings", async (t) => {

@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import type { PmClient } from "@unbrained/pm-cli/sdk";
 import { resolveSimulationSdk } from "./sdk-loader.ts";
 import { ParameterRefusal } from "./params.ts";
-import { ownArtifact } from "./desired-state.ts";
+import { presetPrefixOwner } from "./artifact-ownership.ts";
 import type { SeedTypeDefinition } from "./desired-state.ts";
 import type * as Host from "@unbrained/pm-cli/sdk";
 
@@ -27,13 +27,13 @@ function optionalDirectory(directory: string): string[] {
   try { return readdirSync(directory); }
   catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw error;
+    throw new ParameterRefusal("artifact_unreadable", "Cannot inspect native item folders before choosing a prefix. Check tracker access and retry.");
   }
 }
 
 /** Check native item folders and retained identities without warming the host's read cache. */
 export async function presetPrefixHasItems(pmRoot: string, settings: Record<string, unknown> | undefined, client?: PmClient): Promise<boolean> {
-  if (settings?.id_prefix !== "pm-" || ownArtifact(settings.preset_ownership as Record<string, unknown>, "settings.json#/id_prefix") === true) return false;
+  if (settings?.id_prefix !== "pm-" || presetPrefixOwner(settings) !== undefined) return false;
   const history = optionalDirectory(join(pmRoot, "history"));
   if (history.some((name) => name.startsWith("pm-") && name.endsWith(".jsonl"))) return true;
   const types = await readSeedSchema(pmRoot, client);

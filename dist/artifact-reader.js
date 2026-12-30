@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { createRequire } from "node:module";
 import { resolveSimulationSdk } from "./sdk-loader.js";
 import { ParameterRefusal } from "./params.js";
-import { ownArtifact } from "./desired-state.js";
+import { presetPrefixOwner } from "./artifact-ownership.js";
 /** Require one complete native inventory for alias planning and item location alike. */
 async function readSeedSchema(pmRoot, client) {
     try {
@@ -27,12 +27,12 @@ function optionalDirectory(directory) {
     catch (error) {
         if (error.code === "ENOENT")
             return [];
-        throw error;
+        throw new ParameterRefusal("artifact_unreadable", "Cannot inspect native item folders before choosing a prefix. Check tracker access and retry.");
     }
 }
 /** Check native item folders and retained identities without warming the host's read cache. */
 export async function presetPrefixHasItems(pmRoot, settings, client) {
-    if (settings?.id_prefix !== "pm-" || ownArtifact(settings.preset_ownership, "settings.json#/id_prefix") === true)
+    if (settings?.id_prefix !== "pm-" || presetPrefixOwner(settings) !== undefined)
         return false;
     const history = optionalDirectory(join(pmRoot, "history"));
     if (history.some((name) => name.startsWith("pm-") && name.endsWith(".jsonl")))

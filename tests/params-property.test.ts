@@ -373,6 +373,7 @@ test("concurrent parameterized applies on one non-git tracker stay consistent wi
   silenceCommandLogs(t);
   const left = randomKey(mulberry32(SEED ^ 0x1234)) + "aa";
   const right = randomKey(mulberry32(SEED ^ 0x5678)) + "bb";
+  const existing = await client.create({ type: "Task", title: "Keep the tracker prefix" });
   const outcomes = await Promise.allSettled([
     applyRoadmap(pmDir, client, left),
     applyRoadmap(pmDir, client, right),
@@ -385,28 +386,26 @@ test("concurrent parameterized applies on one non-git tracker stay consistent wi
   const fulfilled = outcomes.filter((outcome) => outcome.status === "fulfilled").length;
   assert.equal(fulfilled, 4, `serialized applies must all commit: ${outcomes.map((outcome) => outcome.status).join(",")}`);
   const settings = await readSettings(pmDir);
-  const winner = settings.id_prefix === `${left}-` ? left : right;
-  assert.ok(
-    settings.id_prefix === `${left}-` || settings.id_prefix === `${right}-`,
-    `final prefix must match one of the concurrent applies: ${settings.id_prefix}`,
-  );
+  assert.equal(settings.id_prefix, "pm-");
+  assert.equal((await client.get(existing.item.id)).item.id, existing.item.id);
+  const initiative = await loadCreateTemplateOptions(pmDir, "initiative");
+  const winner = String(initiative.body).includes(`## Project\n${left}`) ? left : right;
   const items = await client.listAllItemMetadataLight();
-  for (const item of items) {
+  for (const item of items.filter(({ id }) => id !== existing.item.id)) {
     assert.ok(
       item.title === `Define the ${left} first roadmap initiative` || item.title === `Define the ${right} first roadmap initiative`,
       `seed title must match its own invocation's value: ${item.title}`,
     );
     assert.equal(item.parent, undefined);
   }
-  // Full occurrence consistency: the surviving template prose must describe
-  // the SAME invocation as the surviving settings prefix.
+  // Templates must all describe the same invocation while keeping the tracker prefix.
   for (const name of ["initiative", "feature"]) {
     const options = await loadCreateTemplateOptions(pmDir, name);
     const body = String(options.body ?? "");
     assert.ok(!body.includes("${param:"), `template ${name} must never keep unresolved binding syntax`);
     assert.ok(
       body.includes(`## Project\n${winner}`),
-      `template ${name} must describe the same invocation as the settings (${winner})`,
+      `template ${name} must describe the same invocation as the initiative (${winner})`,
     );
   }
 });

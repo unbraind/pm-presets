@@ -27,12 +27,13 @@ export async function readPresetApplicationHistory(pmRoot) {
         if (cached?.digest === digest)
             return structuredClone(cached.value);
         const entries = workspaceReplayEntries(sdk, history);
+        const latest = entries.length > 0 ? sdk.replayHistoryToTarget(entries, entries.length - 1) : undefined;
         const records = new Map();
         for (let index = entries.length - 1; index >= 0; index--) {
             const match = /^extension:(?:[^:]+:)*settings:(?:[^:]+:)*pm-presets-([a-z][a-z0-9-]*)-[a-f0-9-]{36}$/.exec(entries[index].op);
             if (!match || records.has(match[1]))
                 continue;
-            const replayed = sdk.replayHistoryToTarget(entries, index);
+            const replayed = index === entries.length - 1 ? latest : sdk.replayHistoryToTarget(entries, index);
             const documents = ownArtifact(replayed.metadata, "documents");
             const settings = ownArtifact(documents, "settings.json");
             records.set(match[1], structuredClone(presetArtifactRecord(settings, match[1]) ?? null));

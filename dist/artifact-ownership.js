@@ -40,19 +40,24 @@ export async function initialPresetSettings() {
     }
     return initialDefaults;
 }
-/** Older applications may already manage the prefix. */
-function presetOwnsPrefix(settings) {
+/** Audited ownership slot for the workspace prefix. */
+export const PREFIX_ARTIFACT = "settings.json#/id_prefix";
+/** The operator owns the prefix, including an explicit choice of the host default. */
+export const TRACKER_PREFIX = "tracker";
+/** Read the prefix choice recorded by preset application. */
+export function presetPrefixOwner(settings) {
     const ownership = ownArtifact(settings, "preset_ownership");
-    return ownArtifact(ownership, "settings.json#/id_prefix") === true;
+    return ownArtifact(ownership, PREFIX_ARTIFACT);
 }
 /** Preserve a tracker's identity unless the operator requests a new prefix. */
 export function effectivePresetPrefix(proposed, settings, override, hasItems) {
     const current = ownArtifact(settings, "id_prefix");
     if (override !== undefined)
         return override;
-    if (typeof current !== "string" || presetOwnsPrefix(settings))
+    const owner = presetPrefixOwner(settings);
+    if (typeof current !== "string" || owner === true)
         return proposed;
-    return current !== "pm-" || hasItems ? current : proposed;
+    return current !== "pm-" || owner === TRACKER_PREFIX || hasItems ? current : proposed;
 }
 /** Check every changed/deleted settings leaf, including raw keys removed by replacement. */
 export function admitSettingsOwnership(before, after, owned, baseline, keys = Object.keys(after), approve) {

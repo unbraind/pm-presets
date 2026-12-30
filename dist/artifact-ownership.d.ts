@@ -6,6 +6,12 @@ export declare function verifiedArtifactOwnership(pmRoot: string, stored: Record
 export declare function requireArtifactOwnership(owned: ArtifactOwnership, artifact: string): void;
 /** Initialize the baseline through the same host serializer that initializes real trackers. */
 export declare function initialPresetSettings(): Promise<Record<string, unknown>>;
+/** Audited ownership slot for the workspace prefix. */
+export declare const PREFIX_ARTIFACT = "settings.json#/id_prefix";
+/** The operator owns the prefix, including an explicit choice of the host default. */
+export declare const TRACKER_PREFIX = "tracker";
+/** Read the prefix choice recorded by preset application. */
+export declare function presetPrefixOwner(settings: Record<string, unknown> | undefined): true | string | undefined;
 /** Preserve a tracker's identity unless the operator requests a new prefix. */
 export declare function effectivePresetPrefix(proposed: string, settings: Record<string, unknown> | undefined, override: string | undefined, hasItems: boolean): string;
 /** Check every changed/deleted settings leaf, including raw keys removed by replacement. */
