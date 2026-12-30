@@ -1,0 +1,20 @@
+id: pm-deep-prefix-model
+title: The full property test expects the prefix rule from before #353
+description: "Since #353 a tracker that has items before its first preset keeps its prefix. The model of the property test still expects the value of the preset there. Only the full depth reaches that order, so the pull request was green and CI Deep is red (run 52711443354)."
+type: Issue
+status: closed
+priority: 1
+tags: []
+created_at: "2026-12-30T10:57:54.351Z"
+updated_at: "2026-12-30T10:57:59.724Z"
+closed_at: "2026-12-30T10:57:58.488Z"
+completed_at: "2026-12-30T10:57:58.488Z"
+author: claude-orchestrator
+acceptance_criteria: The model knows the documented rule and the full depth meets both cases
+resolution: "The model decides at the first apply in a tracker whether it keeps its prefix, and the test fails at full depth when one of the two cases is missing"
+expected_result: CI Deep passes
+actual_result: "520 sequences pass with the seeds 20261027, 1 and 2"
+files[1]{path,scope}:
+  tests/params-property.test.ts,project
+close_reason: Full depth with three seeds
+body: ""

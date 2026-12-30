@@ -51,7 +51,8 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-const SEED = Number(process.env.PM_PRESETS_PROPERTY_SEED ?? "20261027");
+const DEFAULT_SEED = 20261027;
+const SEED = Number(process.env.PM_PRESETS_PROPERTY_SEED ?? DEFAULT_SEED);
 const SEQUENCE_COUNT = testDepth(520);
 const TRACKER_BATCH = 20;
 
@@ -110,10 +111,13 @@ function assertUnchanged(before: StateSnapshot, after: StateSnapshot): void {
   assert.equal(after.itemCount, before.itemCount);
 }
 
-/** Reference-model check: the value reached every declared occurrence, read back through the SDK. */
-async function assertValueReachedEveryOccurrence(pmDir: string, value: string): Promise<void> {
+/**
+ * Reference-model check: the value reached every declared occurrence, read back through the SDK. A tracker that had
+ * items before its first preset keeps its own prefix, and the value only reaches the templates there.
+ */
+async function assertValueReachedEveryOccurrence(pmDir: string, value: string, keepsPrefix: boolean): Promise<void> {
   const settings = await readSettings(pmDir);
-  assert.equal(settings.id_prefix, `${value}-`, "settings.id_prefix occurrence must carry the value");
+  assert.equal(settings.id_prefix, keepsPrefix ? "pm-" : `${value}-`, keepsPrefix ? "a tracker with items must keep its prefix" : "settings.id_prefix occurrence must carry the value");
   const inventory = await runTemplatesList({ path: pmDir, noExtensions: true });
   for (const name of ["initiative", "feature", "milestone"]) {
     assert.ok(inventory.user_templates.includes(name), `template ${name} must be installed`);
@@ -121,7 +125,8 @@ async function assertValueReachedEveryOccurrence(pmDir: string, value: string): 
     const serialized = JSON.stringify(options);
     assert.ok(!serialized.includes("${param:"), `template ${name} must not keep binding syntax: ${serialized}`);
     if (name !== "milestone") {
-      assert.ok(String(options.body ?? "").includes(`## Project\n${value}`), `template ${name} body occurrence must carry ${value}`);
+      // Compare the whole line: a short value is contained in many longer ones.
+      assert.equal(/^## Project\n(.*)$/m.exec(String(options.body ?? ""))?.[1], value, `template ${name} body occurrence must carry ${value}`);
     }
   }
 }
@@ -158,6 +163,19 @@ test("model-based property sequences round-trip parameters through the SDK again
   let pmDir: string | undefined;
   let client: PmClient | undefined;
   let modelItemCount = 0;
+  // Decided by the first apply in a tracker: with items it owns its prefix from then on.
+  let keepsPrefix: boolean | undefined;
+  let applied: string | undefined;
+  const checked = { kept: 0, proposed: 0 };
+
+  /** Apply a value and check it against the model, including the rule for the prefix. */
+  async function applyAndCheck(raw: string, value: string): Promise<void> {
+    keepsPrefix ??= modelItemCount > 0;
+    checked[keepsPrefix ? "kept" : "proposed"] += 1;
+    await applyRoadmap(pmDir as string, client as PmClient, raw);
+    applied = value;
+    await assertValueReachedEveryOccurrence(pmDir as string, value, keepsPrefix);
+  }
 
   /** Create the next non-git tracker (batches keep the run time bounded). */
   async function nextTracker(): Promise<void> {
@@ -169,6 +187,8 @@ test("model-based property sequences round-trip parameters through the SDK again
     client = new PmClient({ pmRoot: pmDir, cwd: root, noExtensions: true });
     await client.init();
     modelItemCount = (await client.listAllItemMetadataLight()).length;
+    keepsPrefix = undefined;
+    applied = undefined;
   }
 
   t.after(() => {
@@ -191,14 +211,12 @@ test("model-based property sequences round-trip parameters through the SDK again
       const base = randomKey(rng);
       const padded = rng() < 0.3;
       const raw = padded ? `  ${base} ` : base;
-      await applyRoadmap(activePmDir, activeClient, raw);
-      await assertValueReachedEveryOccurrence(activePmDir, base);
+      await applyAndCheck(raw, base);
       history.push({ raw, value: base });
     } else if (op < 0.65 && history.length > 0) {
       // REPLAY: an older input must overwrite every occurrence again.
       const older = history[Math.floor(rng() * history.length)];
-      await applyRoadmap(activePmDir, activeClient, older.raw);
-      await assertValueReachedEveryOccurrence(activePmDir, older.value);
+      await applyAndCheck(older.raw, older.value);
     } else if (op < 0.85) {
       // REFUSE: invalid input must refuse before writes with a typed code, and
       // leave every tracker byte (settings, templates, items) untouched.
@@ -293,10 +311,12 @@ test("model-based property sequences round-trip parameters through the SDK again
         parameters: [],
       };
       const result = await computePresetDiff(definition, await readWorkspaceSnapshot(activePmDir));
-      assert.equal(result.inSync, sdkSettings.id_prefix === `${value}-`, "diff preview must agree with the reference model");
+      assert.equal(result.inSync, applied === value, "diff preview must agree with the reference model");
     }
   }
   assert.ok(history.length > Math.min(50, SEQUENCE_COUNT / 10), `expected many applied sequences, got ${history.length}`);
+  // The default seed meets both rules for the prefix at full depth. Another seed or a shorter run may miss the rarer one.
+  if (SEQUENCE_COUNT >= 500 && SEED === DEFAULT_SEED) assert.ok(checked.kept > 0 && checked.proposed > 0, JSON.stringify(checked));
 });
 
 test("synthetic manifests resolve to the generator's expected strings or typed refusals", async () => {
