@@ -1,0 +1,20 @@
+id: pm-simulation-other-errors
+title: Test that the simulation passes on unexpected errors
+description: "The simulation counts a refused close as a result and passes on every other error. No test process ran the second case, although the coverage gate reports 100 percent."
+type: Task
+status: closed
+priority: 3
+tags: []
+created_at: "2026-12-30T11:20:42.776Z"
+updated_at: "2026-12-30T11:20:49.716Z"
+closed_at: "2026-12-30T11:20:48.319Z"
+completed_at: "2026-12-30T11:20:48.319Z"
+author: claude-orchestrator
+acceptance_criteria: A test runs this code and fails without it
+resolution: A test runs the simulation with an SDK whose close fails for another reason
+expected_result: No code left that no process ran
+actual_result: "Passes, and fails when the check is removed"
+files[1]{path,scope}:
+  tests/simulation.test.ts,project
+close_reason: Covered by a test
+body: ""
