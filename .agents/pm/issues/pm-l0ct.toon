@@ -2,12 +2,17 @@ id: pm-l0ct
 title: Preserve tracker prefixes when applying presets
 description: ""
 type: Issue
-status: open
+status: closed
 priority: 1
 tags: []
 created_at: "2026-12-30T05:20:30.334Z"
-updated_at: "2026-12-30T06:30:00.776Z"
+updated_at: "2026-12-30T06:58:55.913Z"
+closed_at: "2026-12-30T06:58:54.908Z"
+completed_at: "2026-12-30T06:58:54.908Z"
 author: codex-agent
+resolution: "apply keeps the prefix of the tracker, names each conflicting setting with both values, and offers --keep-settings and --use-preset-settings"
+expected_result: The acceptance criteria hold
+actual_result: "Own runs with the packed package: named tracker with an item, changed governance, explicit --prefix, an edit by hand; diff is clean after apply"
 comments[10]{created_at,author,text}:
   "2026-12-30T05:29:11.415Z",codex-agent,"Published 2026.12.29 rejects named trackers in dry-run and apply, while bare init on an empty tracker takes the preset prefix successfully. Three new real SDK regressions failed on the original code: named tracker apply, explicit prefix override, and a complete settings choice. Baseline README replay completed five of seventeen blocks. Failures included overlapping managed templates, missing create titles, the missing params fixture, an invalid migration placeholder, and an intentional simulation exit 4."
   "2026-12-30T05:38:09.627Z",codex-agent,"A named workspace keeps its prefix, including for newly enrolled seeds. An empty tracker with the untouched host default can still adopt the preset prefix, while a populated one keeps it. The retry flags distinguish keeping conflicts, choosing preset values, and forcing reconciliation of owned artifacts. Replacement explicitly resets governance, validation, and testing. CLI verification also exposed a restore-marker replay error in preset history; the new native snapshot test failed before the history fix."
@@ -38,4 +43,5 @@ tests[2]{command,scope,timeout_seconds,provenance{author,created_at,source_kind,
   timeout 170s node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-include=src/settings-choices.ts --test-coverage-include=src/artifact-reader.ts --test-coverage-include=src/presets/shared.ts tests/audited-settings.test.ts tests/params-keys.test.ts tests/params-property.test.ts tests/ownership-review.test.ts tests/artifact-state.test.ts tests/diff.test.ts tests/settings.test.ts tests/preset-file.test.ts tests/readme.test.ts,project,180,codex-agent,"2026-12-30T06:24:57.979Z",local_mutation,fix/apply-on-a-tracker-with-a-prefix
 docs[1]{path,scope,note}:
   README.md,project,"Project setup, settings choices, and sequential examples"
+close_reason: Checked by the orchestrator with its own tests
 body: ""
