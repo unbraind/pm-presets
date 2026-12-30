@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { stripTypeScriptTypes, syncBuiltinESMExports } from "node:module";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { PmClient, createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
+import { PmClient, createExtensionCommandSdk, serializeItemDocument } from "@unbrained/pm-cli/sdk";
 import { createExtensionTestHarness } from "@unbrained/pm-cli/sdk/testing";
 import mod from "../src/index.ts";
 import { requirePresetDefinition, validateAllPresets } from "../src/catalog.ts";
@@ -117,6 +117,12 @@ for (const prefix of ["demo-", "pm-"]) test(`a populated ${prefix} tracker keeps
   const harness = await createExtensionTestHarness(mod, { name: "pm-presets", capabilities: ["commands", "schema"] });
   silenceCommandLogs(t);
   const existing = await client.create({ type: "Task", title: "Existing task" });
+  if (prefix === "pm-") {
+    const file = join(root, "tasks", existing.item.id);
+    fs.writeFileSync(`${file}.md`, serializeItemDocument({ metadata: existing.item, body: "" }, { format: "json_markdown" }));
+    fs.unlinkSync(`${file}.toon`);
+    fs.unlinkSync(join(root, "history", `${existing.item.id}.jsonl`));
+  }
   const before = trackerBytes(root);
   for (const dryRun of [true, false, false]) {
     const applied = await harness.runCommand({ command: "presets apply", args: ["software-sprint"], options: { dryRun, withSeeds: true }, pmRoot: root, sdk });
@@ -198,6 +204,36 @@ test("settings conflicts list both values and allow keeping or replacing the set
     assert.equal(settings.testing.record_results_to_items, true);
     assert.ok(fs.existsSync(join(root, "templates", "task.json")));
   }
+});
+
+test("settings choices redact conflicting external references and can retain them", async (t) => {
+  const root = tempRoot(t, "preset-settings-reference-");
+  const client = await initClient(root, undefined, "demo-");
+  const sdk = createExtensionCommandSdk(root, client);
+  silenceCommandLogs(t);
+  await sdk.mutateWorkspaceSettings({ operationId: "local-reference", mutate: (current) => ({
+    ...current, secret_references: { alert: "@ALERT_TOKEN", deploy: "@LOCAL_TOKEN" },
+  }) });
+  const definition = requirePresetDefinition("software-sprint");
+  const input = {
+    label: "Sprint", presetId: "software-sprint",
+    settings: { ...definition.settings, secret_references: { deploy: "@PRESET_TOKEN" } },
+    templates: definition.templateDocuments!, nextSteps: [],
+  };
+  const context = { command: "presets apply", args: ["software-sprint"], options: {}, global: {}, pm_root: root, sdk };
+  const before = trackerBytes(root);
+  await assert.rejects(() => applyPreset({ ...context, options: { dryRun: true } }, input), (error: unknown) => {
+    assert.match(String(error), /secret_references\/deploy: current \[redacted\], preset \[redacted\]/);
+    assert.doesNotMatch(String(error), /LOCAL_TOKEN|ALERT_TOKEN|PRESET_TOKEN/);
+    return true;
+  });
+  assert.equal(trackerBytes(root), before);
+  await applyPreset({ ...context, options: { keepSettings: true } }, input);
+  assert.deepEqual(JSON.parse(fs.readFileSync(join(root, "settings.json"), "utf8")).secret_references,
+    { deploy: "@LOCAL_TOKEN", alert: "@ALERT_TOKEN" });
+  await applyPreset({ ...context, options: { usePresetSettings: true } }, input);
+  assert.deepEqual(JSON.parse(fs.readFileSync(join(root, "settings.json"), "utf8")).secret_references,
+    { deploy: "@PRESET_TOKEN", alert: "@ALERT_TOKEN" });
 });
 
 test("setup alias refuses explicit seed enrollment before changing tracker state", async (t) => {

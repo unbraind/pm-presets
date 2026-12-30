@@ -673,6 +673,39 @@ test("missing capabilities and incomplete native writes never report successful 
   }
 });
 
+test("an apply awaiting admission completes a peer enrollment under the tracker prefix", async (t) => {
+  const pmRoot = tempRoot(t, "preset-delayed-enrollment-");
+  const client = await initClient(pmRoot, undefined, "demo-");
+  const sdk = createExtensionCommandSdk(pmRoot, client);
+  const presetId = "startup-roadmap", id = "demo-preset-startup-roadmap-0";
+  const claims = join(pmRoot, "locks", "pm-presets-apply-claims");
+  const lock = join(pmRoot, "locks", "pm-presets-apply.lock");
+  fs.mkdirSync(claims, { recursive: true });
+  fs.writeFileSync(lock, "synthetic-foreign-owner");
+  silenceCommandLogs(t);
+  const pending = applyPreset({ command: "presets apply", args: [presetId], options: {}, global: {}, pm_root: pmRoot, sdk },
+    { label: "Roadmap", presetId, settings: SETTINGS, templates: TEMPLATES, parameters: PARAMETERS, nextSteps: [] });
+  pending.catch(() => {});
+  try {
+    const deadline = Date.now() + testTime(10_000);
+    while (fs.readdirSync(claims).length === 0) {
+      assert.ok(Date.now() < deadline, "the first settings read must finish before the peer enrolls");
+      await new Promise((resolve) => { setTimeout(resolve, 5); });
+    }
+    await sdk.mutateWorkspaceSettings({
+      operationId: "pm-presets-startup-roadmap-00000000-0000-4000-8000-000000000001",
+      mutate: (current) => ({ ...current, preset_artifacts: { [presetId]: { version: 1, seedIds: [id] } } }),
+    });
+    fs.rmSync(lock);
+    await pending;
+    assert.equal((await client.get(id)).item.id, id);
+    assert.equal(JSON.parse(fs.readFileSync(join(pmRoot, "settings.json"), "utf8")).id_prefix, "demo-");
+  } finally {
+    fs.rmSync(lock, { force: true });
+    await pending.catch(() => {});
+  }
+});
+
 test("concurrent first enrollment converges on one managed seed identity under the apply admission", async (t) => {
   const root = tempRoot(t, "preset-artifact-enrollment-");
   silenceCommandLogs(t);
