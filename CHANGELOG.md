@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Dependencies
+
+- Bump the pm-toolchain group with 3 updates ([#350](https://github.com/unbraind/pm-presets/pull/350))
+
 ## 2026.12.29 - 2026-12-29
 
 ### Added

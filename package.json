@@ -167,9 +167,7 @@
   "coverageGate": {
     "sources": [
       "src",
-      "scripts/prepare-merge-driver.ts",
-      "scripts/docstring-gate.ts",
-      "scripts/main-invocation.ts"
+      "scripts"
     ],
     "tests": [
       "tests/*.test.ts"

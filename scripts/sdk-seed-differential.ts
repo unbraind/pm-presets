@@ -49,11 +49,15 @@ export async function reportSeedComparisons(input: {
   return cases;
 }
 
-/** Run the differential CLI on disposable overlays; importing the module performs no tracker work. */
-export async function runSeedDifferentialMain(args: readonly string[]): Promise<void> {
-  const [baseline, ...snapshots] = args;
-  assert.ok(baseline && snapshots.length > 0, "Supply a built baseline package and public tracker snapshots");
-  const candidate = resolve(import.meta.dirname, "..");
+/** Compare real built packages and the historical seed implementation on scratch trackers. */
+export async function compareBuiltSeedSnapshots(input: {
+  baseline: string;
+  candidate: string;
+  snapshots: readonly string[];
+  presets: readonly { id: string }[];
+  legacySeedModule: string;
+}): Promise<void> {
+  const { baseline, candidate, snapshots, presets, legacySeedModule } = input;
   const cli = join(candidate, "node_modules", "@unbrained", "pm-cli", "dist", "cli.js");
   const scratch = mkdtempSync(join(tmpdir(), "presets-seed-differential-"));
 
@@ -90,7 +94,7 @@ export async function runSeedDifferentialMain(args: readonly string[]): Promise<
     const launcher = join(bin, "pm");
     writeFileSync(launcher, `#!${process.execPath}\nconst {spawnSync}=require('node:child_process'); const r=spawnSync(process.execPath, [${JSON.stringify(cli)}, ...process.argv.slice(2)], {stdio:'inherit', env:process.env}); process.exit(r.status ?? 1);\n`);
     chmodSync(launcher, 0o755);
-    const args = [cli, "--author", "differential-test", "presets", "apply", preset, "--with-seeds", "--force", ...(dryRun ? ["--dry-run"] : [])];
+    const args = [cli, "--pm-path", pmRoot, "--author", "differential-test", "presets", "apply", preset, "--with-seeds", "--force", ...(dryRun ? ["--dry-run"] : [])];
     const env = { ...process.env, PM_AUTHOR: "differential-test", HOME: root, USERPROFILE: root, XDG_CONFIG_HOME: root, XDG_CACHE_HOME: root, PATH: bin, GIT_CEILING_DIRECTORIES: tmpdir() };
     const result = spawnSync(process.execPath, args, { cwd: root, env, encoding: "utf8", timeout: 60_000 });
     assert.equal(result.status, 0, `${preset}: ${result.stdout}${result.stderr}`);
@@ -110,7 +114,7 @@ export async function runSeedDifferentialMain(args: readonly string[]): Promise<
 
   /** Compare partial-failure semantics and name the intentional native diagnostic difference. */
   async function comparePartialFailure(): Promise<void> {
-    const legacy = createRequire(import.meta.url)(join(resolve(baseline), "dist", "seeds.js")) as {
+    const legacy = createRequire(import.meta.url)(legacySeedModule) as {
       PRESET_SEEDS: Record<string, SeedItem[]>;
       seedPresetItems: (root: string, id: string, bin: string) => SeedResult;
     };
@@ -150,10 +154,20 @@ export async function runSeedDifferentialMain(args: readonly string[]): Promise<
   }
 
   try {
-    await reportSeedComparisons({ baseline, candidate, snapshots, presets: PRESET_REGISTRY, snapshotDigest, observe, comparePartialFailure, log: console.log });
+    await reportSeedComparisons({ baseline, candidate, snapshots, presets, snapshotDigest, observe, comparePartialFailure, log: console.log });
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
+}
+
+/** Run the differential CLI with the baseline's historical seed implementation. */
+export async function runSeedDifferentialMain(args: readonly string[]): Promise<void> {
+  const [baseline, ...snapshots] = args;
+  assert.ok(baseline && snapshots.length > 0, "Supply a built baseline package and public tracker snapshots");
+  return compareBuiltSeedSnapshots({
+    baseline, candidate: resolve(import.meta.dirname, ".."), snapshots, presets: PRESET_REGISTRY,
+    legacySeedModule: resolve(baseline, "dist", "seeds.js"),
+  });
 }
 
 if (isMainInvocation(process.argv, import.meta.url)) await runSeedDifferentialMain(process.argv.slice(2));

@@ -30,7 +30,8 @@ await withPublicSnapshot(process.argv[2] ?? "origin/main", "stack", async ({ pmR
       const selections = [{ preset: a, seeds: true }, { preset: b, seeds: true }];
       const pending = await observe({ selections });
       assert.ok(pending && !pending.ready);
-      const choices = Object.fromEntries(pending.ownership.filter((entry) => entry.conflict).map((entry) => [entry.path, entry.owners.includes(a) ? a : entry.owners[0]]));
+      // Each conflict is between these two selected presets.
+      const choices = Object.fromEntries(pending.ownership.filter((entry) => entry.conflict).map((entry) => [entry.path, a]));
       const forward = await observe({ selections, choices });
       const reverse = await observe({ selections: [...selections].reverse(), choices });
       assert.deepEqual(forward, reverse);

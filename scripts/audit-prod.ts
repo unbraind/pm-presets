@@ -11,9 +11,8 @@ try {
   const config = createEmptyToolConfig(root);
   const env = stripToolEnv(process.env, (key) => key.toLowerCase() === "npm_config_allow_scripts");
   Object.assign(env, { npm_config_userconfig: config, NPM_CONFIG_USERCONFIG: config });
-  const windows = process.platform === "win32";
-  const result = spawnSync(windows ? "npm.cmd" : "npm", ["audit", "--omit=dev", "--ignore-scripts"], {
-    stdio: "inherit", env, shell: windows,
+  const result = spawnSync("npm", ["audit", "--omit=dev", "--ignore-scripts"], {
+    stdio: "inherit", env, shell: process.platform === "win32",
   });
   if (result.error) console.error("Could not execute the production dependency audit.");
   process.exitCode = result.status ?? 1;
