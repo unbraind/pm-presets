@@ -1,7 +1,10 @@
 /** Read managed seed contents through the authoritative host SDK, never tracker parsing. */
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 import { createRequire } from "node:module";
 import { resolveSimulationSdk } from "./sdk-loader.js";
 import { ParameterRefusal } from "./params.js";
+import { ownArtifact } from "./desired-state.js";
 /** Require one complete native inventory for alias planning and item location alike. */
 async function readSeedSchema(pmRoot, client) {
     try {
@@ -15,6 +18,28 @@ async function readSeedSchema(pmRoot, client) {
     catch {
         throw new ParameterRefusal("artifact_unreadable", "Cannot read the complete active seed type inventory; check the host schema before applying or diffing.");
     }
+}
+/** Read a native folder while allowing an absent optional directory. */
+function optionalDirectory(directory) {
+    try {
+        return readdirSync(directory);
+    }
+    catch (error) {
+        if (error.code === "ENOENT")
+            return [];
+        throw error;
+    }
+}
+/** Check native item folders and retained identities without warming the host's read cache. */
+export async function presetPrefixHasItems(pmRoot, settings, client) {
+    if (settings?.id_prefix !== "pm-" || ownArtifact(settings.preset_ownership, "settings.json#/id_prefix") === true)
+        return false;
+    const history = optionalDirectory(join(pmRoot, "history"));
+    if (history.some((name) => name.startsWith("pm-") && name.endsWith(".jsonl")))
+        return true;
+    const types = await readSeedSchema(pmRoot, client);
+    return types.some(({ folder }) => optionalDirectory(join(pmRoot, folder))
+        .some((name) => name.endsWith(".toon") || name.endsWith(".md")));
 }
 /** Capture complete active native names and aliases, including extension-defined types. */
 export async function readSeedTypes(pmRoot, client) {

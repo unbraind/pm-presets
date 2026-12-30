@@ -103,12 +103,17 @@ const PARAM_FLAGS: FlagDefinition[] = [
   },
 ];
 
+/** Keep workspace settings that conflict with an incoming patch. */
+const KEEP_SETTINGS_FLAG: FlagDefinition = {
+  long: "--keep-settings", value_type: "boolean", description: "Keep conflicting workspace settings and apply the remaining preset changes.",
+};
+
 const COMMON_FLAGS: FlagDefinition[] = [
   {
     long: "--force",
     short: "-f",
     value_type: "boolean",
-    description: "Reconcile changed preset templates and managed starter-item contents.",
+    description: "Reconcile changed settings, templates and starter items with recorded preset ownership.",
   },
   {
     long: "--dry-run",
@@ -123,6 +128,8 @@ const COMMON_FLAGS: FlagDefinition[] = [
     value_type: "string",
     description: "Override the id_prefix written to settings.json.",
   },
+  KEEP_SETTINGS_FLAG,
+  { long: "--use-preset-settings", value_type: "boolean", description: "Use the preset values for conflicting settings." },
   ...PARAM_FLAGS,
 ];
 
@@ -155,6 +162,7 @@ const APPLY_FLAGS: FlagDefinition[] = [
 // parameter flags so the preview mirrors a parameterized apply.
 const DIFF_FLAGS: FlagDefinition[] = [
   FILE_FLAG,
+  KEEP_SETTINGS_FLAG,
   {
     long: "--strict",
     value_type: "boolean",
@@ -191,6 +199,7 @@ const EXPORT_FLAGS: FlagDefinition[] = [
 const PRESETS_FLAGS: FlagDefinition[] = [
   { long: "--with-seeds", value_type: "boolean", description: "With --diff: compare managed starter-item contents." },
   { long: "--prefix", value_name: "<prefix>", value_type: "string", description: "With --diff: use the same prefix override as apply." },
+  KEEP_SETTINGS_FLAG,
   { long: "--replace", value_type: "boolean", description: "With --diff: compare replacement settings semantics." },
   {
     long: "--list",
@@ -258,7 +267,7 @@ async function runPresetDiff(ctx: CommandHandlerContext, presetId: string | unde
   const definition = exported?.definition ?? requirePresetDefinition(presetId, supplied);
   const snapshot = await readWorkspaceSnapshot(resolvePmDir(ctx), ctx.sdk?.client);
   if (exported) definition.templateDocuments = withStoredTimes(exported.definition.templateDocuments, snapshot.templateDocuments);
-  const result = await computeParameterizedDiff(definition, exported ? [] : PRESET_PARAMETERS[definition.id], supplied, snapshot, { withSeeds: readBooleanOption(ctx.options, "withSeeds", "with-seeds"), prefix: readStringOption(ctx.options, "prefix"), replace: readBooleanOption(ctx.options, "replace") });
+  const result = await computeParameterizedDiff(definition, exported ? [] : PRESET_PARAMETERS[definition.id], supplied, snapshot, { withSeeds: readBooleanOption(ctx.options, "withSeeds", "with-seeds"), prefix: readStringOption(ctx.options, "prefix"), replace: readBooleanOption(ctx.options, "replace"), keepSettings: readBooleanOption(ctx.options, "keepSettings", "keep-settings") });
   const strict = readBooleanOption(ctx.options, "strict");
   if (strict && !result.inSync) {
     // Drift detected. Print the diff (respecting --json) so CI logs show

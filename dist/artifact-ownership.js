@@ -40,8 +40,22 @@ export async function initialPresetSettings() {
     }
     return initialDefaults;
 }
+/** Older applications may already manage the prefix. */
+function presetOwnsPrefix(settings) {
+    const ownership = ownArtifact(settings, "preset_ownership");
+    return ownArtifact(ownership, "settings.json#/id_prefix") === true;
+}
+/** Preserve a tracker's identity unless the operator requests a new prefix. */
+export function effectivePresetPrefix(proposed, settings, override, hasItems) {
+    const current = ownArtifact(settings, "id_prefix");
+    if (override !== undefined)
+        return override;
+    if (typeof current !== "string" || presetOwnsPrefix(settings))
+        return proposed;
+    return current !== "pm-" || hasItems ? current : proposed;
+}
 /** Check every changed/deleted settings leaf, including raw keys removed by replacement. */
-export function admitSettingsOwnership(before, after, owned, baseline, keys = Object.keys(after)) {
+export function admitSettingsOwnership(before, after, owned, baseline, keys = Object.keys(after), approve) {
     const sdk = createRequire(import.meta.url)(resolveSimulationSdk([import.meta.url, process.argv[1]]));
     const result = { ...owned };
     /** Walk the real merged write, comparing initial host defaults with the same key semantics. */
@@ -55,7 +69,7 @@ export function admitSettingsOwnership(before, after, owned, baseline, keys = Ob
         const artifact = `settings.json#${pointer}`;
         if (artifactValuesEqual(previous, next) && !artifactValuesEqual(previous, defaults))
             return;
-        if (previous !== undefined && !artifactValuesEqual(previous, defaults))
+        if (previous !== undefined && !artifactValuesEqual(previous, defaults) && !approve?.(artifact))
             requireArtifactOwnership(owned, artifact);
         Object.defineProperty(result, artifact, { value: true, enumerable: true, writable: true, configurable: true });
     }

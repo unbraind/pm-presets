@@ -8,7 +8,7 @@ import fs from "node:fs";
 import { basename, join } from "node:path";
 import { syncBuiltinESMExports } from "node:module";
 import test, { type TestContext } from "node:test";
-import { PmClient, createExtensionCommandSdk } from "@unbrained/pm-cli/sdk";
+import { PmClient, createExtensionCommandSdk, createWorkspaceSnapshot, restoreWorkspaceSnapshotWithRecovery } from "@unbrained/pm-cli/sdk";
 import { applyPreset, type PresetSettingsPatch, type PresetTemplateMap } from "../src/presets/shared.ts";
 import { SETTINGS, TEMPLATES, PARAMETERS } from "../src/presets/startup-roadmap/index.ts";
 import { requirePresetDefinition } from "../src/catalog.ts";
@@ -96,6 +96,11 @@ test("model: successful applies and every manual artifact edit agree with full-s
   await apply(last, true);
   assert.equal((await verify(last)).inSync, true);
   // The reported alpha/beta reproduction must refuse before settings/history change.
+  await sdk.mutateWorkspaceSettings({ operationId: "model-local-testing", mutate: (current) => ({
+    ...current, testing: { ...current.testing, record_results_to_items: true },
+  }) });
+  await assert.rejects(() => apply("alpha", false), { code: "artifact_conflict" });
+  await apply("alpha", true);
   const before = trackerBytes(pmRoot);
   await assert.rejects(() => apply("beta", false), (caught: unknown) => { const error = caught as { code: string; exitCode: number; remedy: string }; return error.code === "stale_artifacts" && error.exitCode === 2 && error.remedy.includes("templates/initiative.json"); });
   assert.equal(trackerBytes(pmRoot), before);
@@ -111,7 +116,7 @@ test("model: successful applies and every manual artifact edit agree with full-s
       const binding = `k${next().toString(36).slice(0, 6)}`, force = operation === 0;
       const previous = trackerBytes(pmRoot);
       try { const replace = next() % 2 === 0; await apply(binding, force, next() % 2 === 0, replace); last = binding; lastReplace = replace; successes++; assert.equal((await verify(last)).inSync, true); }
-      catch (error) { assert.equal((error as { code: string }).code, "stale_artifacts"); assert.equal(trackerBytes(pmRoot), previous); refusals++; }
+      catch (error) { assert.ok(["stale_artifacts", "artifact_conflict"].includes((error as { code: string }).code)); assert.equal(trackerBytes(pmRoot), previous); refusals++; }
     } else if (operation === 3) {
       const filename = Object.keys(TEMPLATES)[next() % Object.keys(TEMPLATES).length];
       fs.writeFileSync(join(pmRoot, "templates", filename), step % 2 ? '{"name":"manual","options":{"body":"edited"}}' : '{broken'); edits++;
@@ -192,7 +197,7 @@ test("property: SDK diff requires complete payloads for every declared artifact"
     assert.equal(documentReads, 1, "template payloads must be captured once");
     let settingsReads = 0;
     const accessorSettings = { ...definition, get settings() { settingsReads++; return settingsReads === 1 ? definition.settings : { id_prefix: "changed-" }; } };
-    assert.equal((await computePresetDiff(accessorSettings, { ...snapshot, settings: { ...definition.settings, id_prefix: "changed-" } })).inSync, false);
+    assert.equal((await computePresetDiff(accessorSettings, { ...snapshot, settings: { ...definition.settings, id_prefix: "changed-" } })).inSync, true);
     assert.equal(settingsReads, 1, "planning must consume the exact settings it validated");
     let inventoryReads = 0;
     const accessorDefinition = { ...definition, get seedItems() { inventoryReads++; return inventoryReads === 1 ? definition.seedItems : undefined; } };
@@ -291,8 +296,9 @@ test("stored sensitive prefix refuses seeded comparison against a safe incoming 
   const safe = { ...snapshot, settings: { id_prefix: "previous-" }, secretSettingPaths: [] };
   for (const replace of [false, true]) {
     const diff = await computePresetDiff(definition, safe, { withSeeds: true, replace });
-    assert.deepEqual(diff.settings.find(({ path }) => path === "id_prefix"), { path: "id_prefix", status: "change", preset: definition.settings.id_prefix, workspace: "previous-" });
+    assert.deepEqual(diff.settings.find(({ path }) => path === "id_prefix"), { path: "id_prefix", status: "match", preset: "previous-", workspace: "previous-" });
     assert.equal(diff.seeds.missing.length, definition.seedItems!.length);
+    assert.ok(diff.seeds.missing.every((id) => id.startsWith("previous-")));
     assert.equal(diff.inSync, false);
   }
 });
@@ -480,6 +486,36 @@ test("replacement, ownership corruption and explicitly selected missing seeds al
   const unreadable = await computePresetDiff(definition, await readWorkspaceSnapshot(root));
   assert.equal(unreadable.inSync, false);
   assert.ok(unreadable.artifacts.includes("items/road-preset-startup-roadmap-0"));
+});
+
+test("snapshot restore clears preset state and permits reapplying with the tracker prefix", async (t) => {
+  const root = tempRoot(t, "preset-snapshot-restore-");
+  const client = await initClient(root, undefined, "demo-");
+  const sdk = createExtensionCommandSdk(root, client);
+  silenceCommandLogs(t);
+  const presetId = "software-sprint";
+  const definition = requirePresetDefinition(presetId);
+  const input = { label: "Sprint", presetId, settings: definition.settings, templates: definition.templateDocuments!, nextSteps: [] };
+  /** Apply the same explicit prefix on both sides of the restore. */
+  const run = () => applyPreset({ command: "presets apply", args: [presetId], options: { prefix: "demo-" }, global: {}, pm_root: root, sdk }, input);
+  /** Compare the same workspace against the preset after each mutation. */
+  const compare = async () => computePresetDiff(definition, await readWorkspaceSnapshot(root, client), { prefix: "demo-" });
+  const existing = await client.create({ type: "Task", title: "Keep through snapshot restore" });
+  await createWorkspaceSnapshot(root, { name: "before-preset" });
+  await run();
+  assert.equal((await compare()).inSync, true);
+  await restoreWorkspaceSnapshotWithRecovery(root, "before-preset", { force: true, author: "preset-test", message: "Restore before applying the preset" });
+  assert.equal((await compare()).inSync, false);
+  const tampered = tempRoot(t, "preset-snapshot-unverified-");
+  fs.mkdirSync(join(tampered, "history"));
+  const marker = JSON.parse(fs.readFileSync(join(root, "history", "_workspace.jsonl"), "utf8"));
+  marker.context.target_fingerprint = "0".repeat(64);
+  fs.writeFileSync(join(tampered, "history", "_workspace.jsonl"), JSON.stringify(marker) + "\n");
+  assert.deepEqual((await readPresetApplicationHistory(tampered)).errors, ["history/_workspace.jsonl"]);
+  assert.equal((await client.get(existing.item.id)).item.id, existing.item.id);
+  await run();
+  assert.equal((await compare()).inSync, true);
+  assert.equal(JSON.parse(fs.readFileSync(join(root, "settings.json"), "utf8")).id_prefix, "demo-");
 });
 
 test("audited ownership survives deletion, and history caching validates exact bytes and isolates results", async (t) => {

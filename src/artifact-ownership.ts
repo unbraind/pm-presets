@@ -46,8 +46,24 @@ export async function initialPresetSettings(): Promise<Record<string, unknown>> 
   return initialDefaults;
 }
 
+/** Older applications may already manage the prefix. */
+function presetOwnsPrefix(settings: Record<string, unknown> | undefined): boolean {
+  const ownership = ownArtifact(settings, "preset_ownership") as ArtifactOwnership | undefined;
+  return ownArtifact(ownership, "settings.json#/id_prefix") === true;
+}
+
+/** Preserve a tracker's identity unless the operator requests a new prefix. */
+export function effectivePresetPrefix(
+  proposed: string, settings: Record<string, unknown> | undefined, override: string | undefined, hasItems: boolean,
+): string {
+  const current = ownArtifact(settings, "id_prefix");
+  if (override !== undefined) return override;
+  if (typeof current !== "string" || presetOwnsPrefix(settings)) return proposed;
+  return current !== "pm-" || hasItems ? current : proposed;
+}
+
 /** Check every changed/deleted settings leaf, including raw keys removed by replacement. */
-export function admitSettingsOwnership(before: Record<string, unknown>, after: Record<string, unknown>, owned: ArtifactOwnership, baseline?: Record<string, unknown>, keys: readonly string[] = Object.keys(after)): ArtifactOwnership {
+export function admitSettingsOwnership(before: Record<string, unknown>, after: Record<string, unknown>, owned: ArtifactOwnership, baseline?: Record<string, unknown>, keys: readonly string[] = Object.keys(after), approve?: (artifact: string) => boolean): ArtifactOwnership {
   const sdk = createRequire(import.meta.url)(resolveSimulationSdk([import.meta.url, process.argv[1]])) as typeof Host;
   const result = { ...owned };
   /** Walk the real merged write, comparing initial host defaults with the same key semantics. */
@@ -60,7 +76,7 @@ export function admitSettingsOwnership(before: Record<string, unknown>, after: R
     }
     const artifact = `settings.json#${pointer}`;
     if (artifactValuesEqual(previous, next) && !artifactValuesEqual(previous, defaults)) return;
-    if (previous !== undefined && !artifactValuesEqual(previous, defaults)) requireArtifactOwnership(owned, artifact);
+    if (previous !== undefined && !artifactValuesEqual(previous, defaults) && !approve?.(artifact)) requireArtifactOwnership(owned, artifact);
     Object.defineProperty(result, artifact, { value: true, enumerable: true, writable: true, configurable: true });
   }
   // Ownership records are package-managed and checked separately, never user-authored patches.

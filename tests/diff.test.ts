@@ -48,17 +48,15 @@ test("workspace matching the preset settings -> those leaves report match", asyn
   assert.ok(result.settings.every((e) => e.status === "match"));
 });
 
-test("a differing leaf is reported as change with both values", async () => {
+test("diff preserves the tracker prefix and compares an explicit override", async () => {
   const def = requirePresetDefinition("software-sprint");
-  const result = await computePresetDiff(def, {
-    settings: { id_prefix: "other-" },
-    templateNames: [],
-  });
-  const prefixEntry = result.settings.find((e) => e.path === "id_prefix");
-  assert.ok(prefixEntry);
-  assert.strictEqual(prefixEntry.status, "change");
-  assert.strictEqual(prefixEntry.workspace, "other-");
-  assert.strictEqual(prefixEntry.preset, "sprint-");
+  const snapshot = { settings: { id_prefix: "other-" }, templateNames: [] };
+  const withoutOverride = await computePresetDiff(def, snapshot);
+  assert.deepEqual(withoutOverride.settings.find(({ path }) => path === "id_prefix"),
+    { path: "id_prefix", status: "match", workspace: "other-", preset: "other-" });
+  const result = await computePresetDiff(def, snapshot, { prefix: "explicit-" });
+  assert.deepEqual(result.settings.find(({ path }) => path === "id_prefix"),
+    { path: "id_prefix", status: "change", workspace: "other-", preset: "explicit-" });
   assert.strictEqual(result.summary.settingsToChange, 1);
 });
 

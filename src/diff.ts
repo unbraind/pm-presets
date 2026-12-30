@@ -9,9 +9,11 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import { computeDesiredPresetState, compareDesiredPresetState, ownArtifact, presetArtifactRecord, artifactValuesEqual, seedArtifactMatches } from "./desired-state.ts";
+import { effectivePresetPrefix } from "./artifact-ownership.ts";
+import { choosePresetSettings } from "./settings-choices.ts";
 import { readPresetApplicationHistory } from "./application-history.ts";
 import type { PresetArtifactRecord, SeedTypeDefinition } from "./desired-state.ts";
-import { readSeedArtifacts, readSeedTypes } from "./artifact-reader.ts";
+import { presetPrefixHasItems, readSeedArtifacts, readSeedTypes } from "./artifact-reader.ts";
 import type { PmClient } from "@unbrained/pm-cli/sdk";
 import type { PresetDefinition } from "./catalog.ts";
 import { isSecretReference, collectParameterValues, collectSecretSettingPaths, redactSecretValuesDeep, resolveSettingsWithParameters, ParameterRefusal, type PresetParameterManifest } from "./params.ts";
@@ -26,6 +28,8 @@ type JsonObject = Record<string, unknown>;
  * computed against a stable snapshot rather than re-reading disk mid-compare.
  */
 export interface WorkspaceSnapshot {
+  /** Whether the host-default prefix already identifies workspace items. */
+  prefixHasItems?: boolean;
   /** Parsed settings.json (or `undefined` if absent/unreadable). */
   settings: JsonObject | undefined;
   /** Known sensitive stored locations, retained when legacy values lose authored bindings. */
@@ -122,7 +126,7 @@ function valuesEqual(left: JsonValue, right: JsonValue): boolean {
 export async function computePresetDiff(
   definition: PresetDefinition,
   snapshot: WorkspaceSnapshot,
-  options: { withSeeds?: boolean; prefix?: string; replace?: boolean } = {},
+  options: { withSeeds?: boolean; prefix?: string; replace?: boolean; keepSettings?: boolean } = {},
 ): Promise<PresetDiff> {
   // Capture the definition identity, payloads and selection once, before any
   // await: SDK getters that mutate during normalization cannot change the
@@ -136,6 +140,7 @@ export async function computePresetDiff(
   const withSeeds = options.withSeeds;
   const prefix = options.prefix;
   const replace = options.replace === true;
+  const keep = options.keepSettings === true;
   let desiredSettings = definition.settings;
   let record;
   const errors = (snapshot.artifactErrors ?? []).filter((name) => name === "history/_workspace.jsonl" || name === "settings.json#preset_artifacts" || name === `settings.json#preset_artifacts.${presetId}`);
@@ -172,15 +177,18 @@ export async function computePresetDiff(
     throw new ParameterRefusal("invalid_manifest", "Supply complete templateDocuments for every declared template before computing desired artifact state.");
   }
   const includeSeeds = Boolean(withSeeds || record);
-  if (includeSeeds && [...secretPaths].some((name) => /^id_prefix(?:\.|$)/.test(name))) {
+  const sensitivePrefix = [...secretPaths].some((name) => /^id_prefix(?:\.|$)/.test(name));
+  if (includeSeeds && sensitivePrefix) {
     throw new ParameterRefusal("invalid_secret_reference", "A sensitive legacy prefix cannot generate public seed identifiers. Move the credential to settings.secret_references before comparing managed seeds.");
   }
   if (includeSeeds && !Array.isArray(declaredSeeds)) {
     throw new ParameterRefusal("invalid_manifest", "Supply the complete seedItems inventory, including an explicit empty array for a seedless preset, before comparing managed seeds.");
   }
+  const idPrefix = effectivePresetPrefix(desiredSettings.id_prefix, sensitivePrefix ? undefined : snapshot.settings, prefix, snapshot.prefixHasItems === true);
+  const settingsPatch = await choosePresetSettings({ ...desiredSettings, id_prefix: idPrefix }, snapshot.settings, { keep, usePreset: !keep, replace });
   const planInput = {
     presetId: presetId,
-    settings: { ...desiredSettings, id_prefix: prefix ?? desiredSettings.id_prefix },
+    settings: settingsPatch,
     templates: templateDocuments ?? {},
     // Selected inventories have already passed the array guard above. A
     // nullish fallback here is unreachable and leaves a zero V8 branch whose
@@ -329,7 +337,8 @@ export async function readWorkspaceSnapshot(pmDir: string, client?: PmClient): P
   }
   const seeds = Object.fromEntries(seedEntries);
   const seedTypes = ids.length > 0 ? await readSeedTypes(pmDir, client) : undefined;
-  return { settings, templateNames, templateDocuments, seeds, seedTypes, artifactErrors, applicationRecords: history.records };
+  const prefixHasItems = await presetPrefixHasItems(pmDir, settings, client);
+  return { settings, prefixHasItems, templateNames, templateDocuments, seeds, seedTypes, artifactErrors, applicationRecords: history.records };
 }
 
 /**
@@ -348,7 +357,7 @@ export async function computeParameterizedDiff(
   manifest: PresetParameterManifest,
   supplied: Readonly<Record<string, string>>,
   snapshot: WorkspaceSnapshot,
-  options: { withSeeds?: boolean; prefix?: string; replace?: boolean } = {},
+  options: { withSeeds?: boolean; prefix?: string; replace?: boolean; keepSettings?: boolean } = {},
 ): Promise<PresetDiff> {
   const unanswered = definition.parameters.filter((view) => view.unanswered).map((view) => view.name);
   if (unanswered.length > 0) {
