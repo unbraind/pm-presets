@@ -18,7 +18,7 @@ import type {
   StoredCreateTemplateDocument,
 } from "./presets/shared.ts";
 import { resolvedSeedsForPreset, type SeedItem } from "./seeds.ts";
-import { CommandError, EXIT_CODE } from "./presets/shared.ts";
+import { CommandError } from "./presets/shared.ts";
 import { UnknownPresetError } from "./presets/errors.ts";
 import {
   PRESET_REGISTRY,
