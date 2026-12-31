@@ -30,6 +30,14 @@ export class CommandError extends Error {
         this.exitCode = exitCode;
     }
 }
+/** An unknown ID in the bundled preset catalog. */
+export class UnknownPresetError extends CommandError {
+    /** Point both SDK and CLI callers to the catalog. */
+    remedy = "Run pm presets list and choose a bundled preset ID.";
+    constructor(id, available) {
+        super(`Unknown preset '${id ?? ""}'. Available: ${available.join(", ")}. Run \`pm presets list\` for details.`, EXIT_CODE.NOT_FOUND);
+    }
+}
 /**
  * Report a refused settings write, and after an edit by hand also the way back.
  *

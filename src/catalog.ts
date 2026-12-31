@@ -18,7 +18,8 @@ import type {
   StoredCreateTemplateDocument,
 } from "./presets/shared.ts";
 import { resolvedSeedsForPreset, type SeedItem } from "./seeds.ts";
-import { CommandError, EXIT_CODE } from "./presets/shared.ts";
+import { CommandError } from "./presets/shared.ts";
+import { UnknownPresetError } from "./presets/errors.ts";
 import {
   PRESET_REGISTRY,
   PRESET_PARAMETERS,
@@ -297,13 +298,7 @@ export function requirePresetDefinition(
   supplied?: Readonly<Record<string, string>>,
 ): PresetDefinition {
   const found = findPresetDefinition(id, supplied);
-  if (!found) {
-    const ids = PRESET_REGISTRY.map((preset) => preset.id).join(", ");
-    throw new CommandError(
-      `Unknown preset '${id ?? ""}'. Available: ${ids}. Run \`pm presets list\` for details.`,
-      EXIT_CODE.NOT_FOUND,
-    );
-  }
+  if (!found) throw new UnknownPresetError(id, PRESET_REGISTRY.map((preset) => preset.id));
   return found;
 }
 

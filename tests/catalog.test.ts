@@ -47,12 +47,14 @@ test("findPresetDefinition is case-insensitive and trims", () => {
 });
 
 test("requirePresetDefinition throws NOT_FOUND (exit 3) for unknown name", () => {
-  try {
-    requirePresetDefinition("nope");
-    assert.fail("expected throw");
-  } catch (error) {
-    assert.strictEqual((error as { exitCode?: number }).exitCode, 3);
-    assert.match((error as Error).message, /Unknown preset/);
+  for (const [id, shown] of [["nope", "nope"], [undefined, ""]] as const) {
+    assert.throws(() => requirePresetDefinition(id), (error) => {
+      const { exitCode, message } = error as Error & { exitCode?: number };
+      assert.strictEqual(exitCode, 3);
+      assert.ok(message.startsWith(`Unknown preset '${shown}'. Available: `), message);
+      for (const preset of PRESET_REGISTRY) assert.ok(message.includes(preset.id), `${preset.id} is offered`);
+      return message.endsWith("Run `pm presets list` for details.");
+    });
   }
 });
 

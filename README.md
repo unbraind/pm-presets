@@ -1,33 +1,44 @@
 # pm-presets
 
-Requires pm CLI **2026.10.25 or newer** for complete artifact reconciliation and owned settings replacement.
-
-All 7 official [pm-cli](https://github.com/unbraind/pm-cli) workspace presets in one package.
+pm-presets configures [pm](https://github.com/unbraind/pm-cli) trackers with settings
+and item templates for teams and solo developers.
 
 ## Quick start
 
-Run these commands in your project to initialize a tracker, install the package
-for this project, and apply your first preset.
+With pm installed, open a new terminal in a folder outside any pm project or Git
+repository and use it for every block below.
 
 ```bash
-pm init demo --defaults
-pm package install npm:pm-presets --project
-pm presets apply software-sprint
+unset PM_PATH PM_AUTHOR
+mkdir pm-presets-demo && cd pm-presets-demo &&
+  pm init demo --author agent-a --defaults --agent-guidance skip &&
+  pm package install npm:pm-presets --project
 ```
 
-## Available Presets
+This setup creates the demo project. To repeat the guide, delete
+`pm-presets-demo`, open a new terminal and start again.
 
-| Preset | Command | Governance | Best For |
+Apply the sprint preset and create a task from its template.
+
+```bash
+pm presets apply software-sprint
+pm create --template task --title "Run the sprint acceptance checks" --json
+```
+
+Copy the value of `id` from the `pm create` output. Use it in place of
+`<id>` in `pm show <id>` to inspect the task.
+
+## Available presets
+
+| Preset | Setup command | Governance | Use |
 |---|---|---|---|
-| **bug-triage** | `pm triage-setup` | custom strict-close | Incident response, triage teams |
-| **indie-dev** | `pm indie-setup` | minimal | Solo developers, personal projects |
-| **open-source** | `pm oss-setup` | standard | OSS maintainers with community contributors |
-| **software-sprint** | `pm sprint-setup` | standard | Engineering teams running sprints |
-| **startup-roadmap** | `pm roadmap-setup` | custom | Startups with investor-facing roadmaps |
-| **kanban** | `pm kanban-setup` | minimal | Continuous-flow boards with a custom `Card` item type |
-| **agent-workflow** | `pm agent-setup` | default | AI agent project management with a custom `AgentRun` item type |
-
-Run `pm presets list` for the full, machine-readable catalog.
+| `bug-triage` | `pm triage-setup` | `custom`, strict close | Incident response |
+| `indie-dev` | `pm indie-setup` | `minimal` | Solo development |
+| `open-source` | `pm oss-setup` | `default` | Projects with community contributors |
+| `software-sprint` | `pm sprint-setup` | `default` | Engineering teams running sprints |
+| `startup-roadmap` | `pm roadmap-setup` | `custom`, strict metadata | Roadmap planning |
+| `kanban` | `pm kanban-setup` | `minimal` | Continuous flow with `Card` items |
+| `agent-workflow` | `pm agent-setup` | `default` | Agent work with `AgentRun` items |
 
 ## Usage
 
@@ -66,18 +77,16 @@ management surface plus a generic `apply`:
 | `pm presets export <name>` | Snapshot the **current** workspace's settings + templates as a reusable preset definition (JSON), to stdout or a file. `apply --file` and `diff --file` read it. |
 
 All of the read-only commands accept `--json` for machine-readable output, and
-all commands accept `--help`. An unknown preset id exits with code `3`
-(`NOT_FOUND`).
+all commands accept `--help`. If a preset ID is unknown, the command exits
+with code 3. Run `pm presets list` to find valid IDs.
+
+The strict comparison below checks the sprint preset you already applied.
 
 ```bash
 pm presets list
 pm presets show software-sprint --json
-pm presets diff software-sprint
 pm presets diff software-sprint --strict
 pm presets validate
-pm presets apply software-sprint --dry-run
-pm presets apply software-sprint --replace  # clean reset of governance/validation/testing
-pm presets export our-config --output our-config.preset.json
 ```
 
 ### Unified `presets` flags
@@ -91,12 +100,6 @@ identical behavior):
 | `--list` | List all bundled workspace presets (same output as `pm presets list`). |
 | `--diff <id>` | Compare the current workspace against the named preset (same as `pm presets diff <id>`); accepts `--strict` and `--json`. |
 | `--custom <name>` | Export the current workspace config as a new preset definition (same as `pm presets export <name>`); accepts `--output`, `--display-name`, and `--json`. |
-
-```bash
-pm presets --list
-pm presets --diff software-sprint --strict
-pm presets --custom team-config --output team-config.preset.json
-```
 
 Specify exactly one of `--list`, `--diff`, or `--custom` per invocation.
 
@@ -158,25 +161,17 @@ accept `--prefix`, `--replace` and `--with-seeds` to mirror application choices.
 Invalid inputs still refuse with a typed error. Unreadable artifacts remain
 named drift and can never produce a synchronized result.
 
-```bash
-# Exit 4 if the workspace has drifted.
-pm presets diff software-sprint --strict
-```
-
 ### Exporting your own config: `presets export`
 
-After you `apply` a preset and customize it, `presets export <name>` captures
-the **live** workspace as a reusable preset definition (`settings.json` plus
-every installed template). Write it to stdout (use `--json` for clean,
-pipeable output) or to a file with `--output`:
+After you apply a preset and customize it, `pm presets export <name>` captures
+the workspace settings and templates as a reusable JSON definition. Use
+`--json` for JSON on stdout or `--output` to write a file.
+
+This block exports the sprint workspace and checks the file in the same project.
+In another project, preview the file before applying it.
 
 ```bash
 pm presets export our-config --output sprint-export.preset.json --display-name "Our Team Config"
-```
-
-Use the file in another workspace, or check in CI that one still follows it:
-
-```bash
 pm presets apply --file sprint-export.preset.json --dry-run
 pm presets apply --file sprint-export.preset.json
 pm presets diff --file sprint-export.preset.json --strict
@@ -233,20 +228,16 @@ occurrence. The `startup-roadmap` preset uses `projectKey` to propose a prefix,
 fill in roadmap template prose, and name its starter initiative. Apply keeps
 the `demo-` prefix from the quick start.
 
+Switch the demo project to the roadmap preset and create its starter item.
+Use `--force` here to update the preset-owned `feature` template from the sprint.
+
 ```bash
-# Switch from sprint to roadmap using the preset settings and templates.
-pm presets apply startup-roadmap --force
-
-# Inspect the changed templates before reconciling owned artifacts:
-pm presets diff startup-roadmap --param projectKey=acme
-# Update the template prose and seed title to use "acme".
 pm presets apply startup-roadmap --param projectKey=acme --with-seeds --force
-
-# Values can also come from a JSON file.
-printf '%s\n' '{"projectKey":"acme"}' > params.json
-pm presets diff startup-roadmap --params-file params.json
-pm presets apply startup-roadmap --params-file params.json --force
+pm presets diff startup-roadmap --param projectKey=acme --with-seeds --strict
 ```
+
+To read parameters from a file, save `{"projectKey":"acme"}` in a JSON file
+and pass its path with `--params-file` in place of `--param`.
 
 `pm presets show <id>` lists every declared parameter (type, constraints,
 default, and whether it is still **unanswered**), and `presets diff <id>`
@@ -353,114 +344,27 @@ while being read. Missing, unreadable, nonregular and oversized files return
 The same engine backs every read path (`show`, `diff`, `plan`, `stack`,
 `validate`): answered bindings resolve in every preview, while a declaration-mode
 projection may keep the authored `${param:...}` occurrence for an unanswered parameter. See
-[docs/params-example.md](docs/params-example.md) for the full authoring walkthrough.
+[docs/params-example.md](https://github.com/unbraind/pm-presets/blob/main/docs/params-example.md) for the full authoring walkthrough.
 
-## Presets in Detail
+## Preset templates and prefixes
 
-The examples below continue in the same project. They use `--force` to switch
-presets and update templates that the package installed earlier.
+Choose the preset for your workspace. After applying it, pass a template name
+from its row to `pm create --template`. A tracker-owned prefix takes precedence
+over the proposed prefix below. Use `--prefix` to choose a different prefix.
 
-### bug-triage
+| Preset | Proposed prefix | Templates |
+|---|---|---|
+| `bug-triage` | `bug-` | `incident`, `hotfix-task`, `regression` |
+| `indie-dev` | `indie-` | `idea`, `task` |
+| `open-source` | `oss-` | `bug-report`, `feature-request`, `good-first-issue` |
+| `software-sprint` | `sprint-` | `epic`, `feature`, `task`, `bug` |
+| `startup-roadmap` | `road-` by default | `initiative`, `feature`, `milestone` |
+| `kanban` | `kan-` | `card`, `expedite`, `blocked` |
+| `agent-workflow` | `agent-` | `agent-task`, `eval-run`, `prompt-experiment` |
 
-**Governance:** custom strict-close — progressive creation with strict ownership and close validation.
-
-**Templates:** `incident`, `hotfix-task`, `regression`
-
-**Preset prefix:** `bug-`
-
-Best for on-call teams and incident response workflows that need full audit trails.
-
-```bash
-pm triage-setup --force
-pm create --template incident --title "Investigate production incident"
-pm create --template hotfix-task --title "Ship incident hotfix"
-pm create --template regression --title "Fix regression"
-```
-
-### indie-dev
-
-**Governance:** minimal — no required fields, no ownership enforcement.
-
-**Templates:** `idea`, `task`
-
-**Preset prefix:** `indie-`
-
-Best for solo developers who want lightweight task tracking with zero ceremony.
-
-```bash
-pm indie-setup --force
-pm create --template idea --title "Evaluate new idea"
-pm create --template task --title "Ship the next task"
-```
-
-### open-source
-
-**Governance:** standard — structured without blocking community contributors.
-
-**Templates:** `bug-report`, `feature-request`, `good-first-issue`
-
-**Preset prefix:** `oss-`
-
-Best for open-source maintainers handling community submissions and milestone releases.
-
-```bash
-pm oss-setup --force
-pm create --template bug-report --title "Investigate community bug"
-pm create --template feature-request --title "Evaluate feature request"
-pm create --template good-first-issue --title "Prepare contributor task"
-```
-
-### software-sprint
-
-**Governance:** standard — sprint format validated, ownership warned.
-
-**Templates:** `epic`, `feature`, `task`, `bug`
-
-**Preset prefix:** `sprint-`
-
-Best for engineering teams running two-week sprints with epics and features.
-
-```bash
-pm sprint-setup --force
-pm create --template epic --title "Plan sprint epic"
-pm create --template feature --title "Build sprint feature"
-pm create --template task --title "Run the sprint acceptance checks"
-pm create --template bug --title "Fix sprint bug"
-```
-
-### startup-roadmap
-
-**Governance:** custom with rich metadata — captures business value and strategic context.
-
-**Templates:** `initiative`, `feature`, `milestone`
-
-**Preset prefix:** `road-`
-
-Best for startups building investor-facing roadmaps with quarterly planning.
-
-```bash
-pm roadmap-setup --force
-pm create --template initiative --title "Plan strategic initiative"
-pm create --template feature --title "Scope the onboarding roadmap"
-pm create --template milestone --title "Commit roadmap milestone"
-```
-
-### kanban
-
-**Governance:** minimal — continuous flow with light ownership warnings.
-
-**Templates:** `card`, `expedite`, `blocked`
-
-**Preset prefix:** `kan-`
-
-Best for teams that pull work through backlog, ready, in-progress, review, and done columns.
-
-```bash
-pm kanban-setup --force
-pm create --template card --title "Pull a card onto the board"
-pm create --template expedite --title "Expedite urgent work"
-pm create --template blocked --title "Review a blocked card"
-```
+Kanban cards have columns `backlog`, `todo`, `in-progress`, `review` and
+`done`. The `expedite` template starts a card in `todo` in the
+`expedite` swimlane.
 
 ## Migration from legacy individual preset packages
 
@@ -487,7 +391,6 @@ Run representative agent workflows before changing your workspace:
 
 ```bash
 pm presets simulate bug-triage
-pm presets simulate indie-dev --json
 pm presets simulate software-sprint --json
 ```
 
@@ -523,7 +426,7 @@ custom types, external integrations and real agent inference remain explicit
 limitations. A passing simulation is not approval to apply a preset or a forecast
 of your workspace's existing policies.
 
-See [the SDK example](docs/simulation-example.md), including partial coverage and
+See [the SDK example](https://github.com/unbraind/pm-presets/blob/main/docs/simulation-example.md), including partial coverage and
 handling typed refusals.
 
 ## Programmatic API
@@ -630,13 +533,13 @@ idempotent retries and stale-settings checks. Plans and command results use
 compact TOON or `--json`; complete recovery settings remain in a private receipt.
 Requires canonical SDK previews (host 2026.10.17+).
 
-See the [complete upgrade example](docs/upgrade-example.md) for decisions,
+See the [complete upgrade example](https://github.com/unbraind/pm-presets/blob/main/docs/upgrade-example.md) for decisions,
 recovery, typed SDK usage, refusal remedies and migration boundaries.
 
 ## Capability-negotiated plans
 
-Run `pm presets plan kanban --with-seeds --json` before applying a preset.
-The read-only planner checks the selected provider's operations and the SDK's
+For example, use `pm presets plan kanban --with-seeds --json` to check a
+kanban setup before applying it. The read-only planner checks the selected provider's operations and the SDK's
 live workspace contracts. Required gaps produce exit status 2, stable
 `missing_capability` codes and remedies; optional features are omitted as a
 whole. A refused plan never authorizes partial application. No settings, items
@@ -657,7 +560,7 @@ SDK plan includes every gap. CLI reports retain complete counts and at most
 12 gaps within a 4 KiB detail budget, with `omittedGaps` showing truncation;
 host output budgets/projection may reduce output further. Plans contain only
 contract identifiers and decisions, never settings values or tracker content.
-See [the composed preset example](docs/plan-example.md).
+See [the composed preset example](https://github.com/unbraind/pm-presets/blob/main/docs/plan-example.md).
 
 ## Preview preset stacks
 
@@ -694,7 +597,7 @@ files are removed on success or refusal. There is no stack apply/import/export/s
 Seed rows describe prospective catalog contributions, without claiming existing
 items by title. Plans are observations, not transactions or replayable authority;
 replan after peer changes. Target classifications always read current settings
-and templates. See [the stack example](docs/stack-example.md).
+and templates. See [the stack example](https://github.com/unbraind/pm-presets/blob/main/docs/stack-example.md).
 
 SDK callers can await `computeDesiredPresetState`, `computePresetDiff`,
 `computeParameterizedDiff` and `readWorkspaceSnapshot`; `requirePresetDefinition`
