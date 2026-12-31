@@ -30,7 +30,7 @@ export declare class CommandError extends Error {
 export declare class UnknownPresetError extends CommandError {
     /** Point both SDK and CLI callers to the catalog. */
     readonly remedy = "Run pm presets list and choose a bundled preset ID.";
-    constructor(id: string | undefined);
+    constructor(id: string | undefined, available: readonly string[]);
 }
 /**
  * Report a refused settings write, and after an edit by hand also the way back.

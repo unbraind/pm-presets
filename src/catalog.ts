@@ -298,7 +298,7 @@ export function requirePresetDefinition(
   supplied?: Readonly<Record<string, string>>,
 ): PresetDefinition {
   const found = findPresetDefinition(id, supplied);
-  if (!found) throw new UnknownPresetError(id);
+  if (!found) throw new UnknownPresetError(id, PRESET_REGISTRY.map((preset) => preset.id));
   return found;
 }
 

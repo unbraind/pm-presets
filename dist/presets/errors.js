@@ -34,8 +34,8 @@ export class CommandError extends Error {
 export class UnknownPresetError extends CommandError {
     /** Point both SDK and CLI callers to the catalog. */
     remedy = "Run pm presets list and choose a bundled preset ID.";
-    constructor(id) {
-        super(`Unknown preset '${id ?? ""}'.`, EXIT_CODE.NOT_FOUND);
+    constructor(id, available) {
+        super(`Unknown preset '${id ?? ""}'. Available: ${available.join(", ")}. Run \`pm presets list\` for details.`, EXIT_CODE.NOT_FOUND);
     }
 }
 /**

@@ -184,7 +184,7 @@ export function findPresetDefinition(id, supplied) {
 export function requirePresetDefinition(id, supplied) {
     const found = findPresetDefinition(id, supplied);
     if (!found)
-        throw new UnknownPresetError(id);
+        throw new UnknownPresetError(id, PRESET_REGISTRY.map((preset) => preset.id));
     return found;
 }
 /** One list row per registered preset, in registry order. A descriptor without definitions throws here, so a drifted registry fails when listed and not later. */
