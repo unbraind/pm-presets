@@ -1,0 +1,23 @@
+id: pm-29p4
+title: Give unknown preset IDs a runnable recovery command
+description: "Unknown IDs return exit 3, but apply and diff suggest a placeholder command and show and plan use a generic heading. Give each caller the same actionable preset listing without echoing parameter arguments."
+type: Issue
+status: open
+priority: 2
+tags[2]: cli,recovery
+created_at: "2026-12-31T16:14:54.942Z"
+updated_at: "2026-12-31T16:18:38.985Z"
+author: codex-agent
+comments[2]{created_at,author,text}:
+  "2026-12-31T16:15:54.031Z",codex-agent,"Packed reproduction on a non-Git project: apply and diff exit 3 and suggest pm presets show <preset>. Show and plan exit 3 with a generic heading. Keep exit 3 and give all four commands the same runnable recovery command, pm presets list."
+  "2026-12-31T16:18:36.884Z",codex-agent,"The installed CLI now returns exit 3 with pm presets list in the recovery bundle for apply, diff, the unified diff flag, show and plan. The test also runs that suggestion and checks that a supplied parameter canary is omitted. Using the pre-fix build in a disposable copy failed the new test on the old placeholder. The fixed build passed all 30 focused recovery, catalog and parameter checks."
+files[4]{path,scope}:
+  src/catalog.ts,project
+  src/command-errors.ts,project
+  src/presets/errors.ts,project
+  tests/preset-lookup-cli.test.ts,project
+tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  PM_TELEMETRY_DISABLED=1 PM_SENTRY_DISABLED=1 node --test --test-concurrency=2 tests/preset-lookup-cli.test.ts tests/catalog.test.ts tests/params-secrets.test.ts,project,codex-agent,"2026-12-31T16:17:21.545Z",local_mutation,docs/readme-walk
+docs[1]{path,scope}:
+  README.md,project
+body: ""

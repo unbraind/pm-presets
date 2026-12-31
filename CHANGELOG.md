@@ -6,6 +6,11 @@
 
 - The daily issue sync fails with the pinned pm-github ([pm-presets-sync-pin-2026-12-30](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-presets-sync-pin-2026-12-30.toon))
 
+### Dependencies
+
+- Bump jscpd ([#360](https://github.com/unbraind/pm-presets/pull/360))
+- Bump unbraind/pm-ops/.github/workflows/daily-release.yml ([#361](https://github.com/unbraind/pm-presets/pull/361))
+
 ## 2026.12.31 - 2026-12-31
 
 ### Fixed

@@ -11,7 +11,8 @@
  * keeps it unit-testable with `node --test` and side-effect free.
  */
 import { resolvedSeedsForPreset } from "./seeds.js";
-import { CommandError, EXIT_CODE } from "./presets/shared.js";
+import { CommandError } from "./presets/shared.js";
+import { UnknownPresetError } from "./presets/errors.js";
 import { PRESET_REGISTRY, PRESET_PARAMETERS, bugTriageSettings, bugTriageTemplates, indieDevSettings, indieDevTemplates, openSourceSettings, openSourceTemplates, softwareSprintSettings, softwareSprintTemplates, startupRoadmapSettings, startupRoadmapTemplates, kanbanSettings, kanbanTemplates, kanbanItemTypes, agentWorkflowSettings, agentWorkflowTemplates, agentWorkflowItemTypes, } from "./registry.js";
 import { buildParameterViews, collectParameterValues, collectSecretSettingPaths, resolveParameterizedPreset, } from "./params.js";
 /**
@@ -182,10 +183,8 @@ export function findPresetDefinition(id, supplied) {
 /** Throwing lookup: NOT_FOUND (exit 3) for unknown names. */
 export function requirePresetDefinition(id, supplied) {
     const found = findPresetDefinition(id, supplied);
-    if (!found) {
-        const ids = PRESET_REGISTRY.map((preset) => preset.id).join(", ");
-        throw new CommandError(`Unknown preset '${id ?? ""}'. Available: ${ids}. Run \`pm presets list\` for details.`, EXIT_CODE.NOT_FOUND);
-    }
+    if (!found)
+        throw new UnknownPresetError(id);
     return found;
 }
 /** One list row per registered preset, in registry order. A descriptor without definitions throws here, so a drifted registry fails when listed and not later. */

@@ -1,0 +1,21 @@
+id: pm-5mng
+title: Make the pm-presets README runnable end to end
+description: "Walk the published guide in an isolated project, repair package defects and documentation gaps, and verify the revised guide with the packed package."
+type: Issue
+status: open
+priority: 2
+tags[2]: docs,readme
+created_at: "2026-12-31T16:11:48.156Z"
+updated_at: "2026-12-31T16:18:40.991Z"
+author: codex-agent
+comments[3]{created_at,author,text}:
+  "2026-12-31T16:12:00.188Z",codex-agent,"Reproduce the published walk, classify each failure, and keep one fresh-project example. Verify the revised guide with the packed package and run the README assertions and focused regressions."
+  "2026-12-31T16:14:46.863Z",codex-agent,"The current published package and host both resolve to 2026.12.31. The published README and checkout match. The stock and traced walks both reached all 14 shell blocks with zero failures, so the earlier count of 14 did not reproduce. The installed package preserves agent-a for both pm create and a managed roadmap seed. The catalog reports default governance for software-sprint and open-source, and the expedite item stores todo as its column."
+  "2026-12-31T16:18:35.850Z",codex-agent,"The packed walkthrough finished all six shell blocks without failures. The sprint, exported file, and parameterized roadmap all passed strict diff. The task was saved as an open Task at priority 2 with author agent-a. The README, ownership and host-retirement test files passed 26 tests with every existing expectation intact. The unknown-preset diagnostic repair is tracked in pm-29p4."
+files[1]{path,scope}:
+  README.md,project
+tests[1]{command,scope,provenance{author,created_at,source_kind,source_ref}}:
+  PM_TELEMETRY_DISABLED=1 PM_SENTRY_DISABLED=1 node --test --test-concurrency=2 tests/readme.test.ts tests/ownership-review.test.ts tests/template-host-retirement.test.ts,project,codex-agent,"2026-12-31T16:17:12.384Z",local_mutation,docs/readme-walk
+docs[1]{path,scope}:
+  README.md,project
+body: ""

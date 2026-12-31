@@ -3,17 +3,20 @@ import { createRequire } from "node:module";
 import type { ExtensionApi } from "@unbrained/pm-cli/sdk/authoring";
 import type { PmCliError } from "@unbrained/pm-cli/sdk";
 import { ParameterRefusal } from "./params.ts";
+import { UnknownPresetError } from "./presets/errors.ts";
 import { resolveSimulationSdk } from "./sdk-loader.ts";
 
 /** Translate expected failures to safe host errors or typed refusal results.
  * Resolve lazily so importing this package keeps its type-only SDK dependency.
  * Untyped failures retain the existing extension-runtime error contract.
  */
-function refuseCommand(error: unknown, parameters: boolean): unknown {
-  if (!parameters && !(error instanceof ParameterRefusal)) throw error;
+function refuseCommand(error: unknown, parameters: boolean, command: string): unknown {
+  const unknownPreset = error instanceof UnknownPresetError;
+  if (!parameters && !unknownPreset && !(error instanceof ParameterRefusal)) throw error;
   if (!(error instanceof Error) || !("exitCode" in error) || typeof error.exitCode !== "number") throw error;
   const code = "code" in error && typeof error.code === "string" ? error.code : "preset_refused";
   const remedy = "remedy" in error && typeof error.remedy === "string" ? error.remedy : error instanceof ParameterRefusal ? "Check the command help and retry with external secret references." : "Check the command help and retry.";
+  const retryArgs = unknownPreset ? ["presets", "list"] : ["presets", "show", "<preset>"];
   let refusal: PmCliError;
   try {
     const sdkPath = resolveSimulationSdk([process.argv[1], import.meta.url]);
@@ -21,8 +24,8 @@ function refuseCommand(error: unknown, parameters: boolean): unknown {
     refusal = new host.PmCliError(error.message, error.exitCode, {
       code, nextSteps: [remedy], recovery: {
         recovery_mode: "compact",
-        attempted_command: "pm presets <command> (parameter values omitted)",
-        suggested_retry: "pm presets show <preset>", suggested_retry_args: ["presets", "show", "<preset>"],
+        attempted_command: unknownPreset ? `pm ${command} (arguments omitted)` : "pm presets <command> (parameter values omitted)",
+        suggested_retry: `pm ${retryArgs.join(" ")}`, suggested_retry_args: retryArgs,
         normalized_args: ["presets"], provided_fields: [],
       },
     });
@@ -46,7 +49,7 @@ export function parameterSafeApi(api: ExtensionApi): ExtensionApi {
       if (key !== "registerCommand") return Reflect.get(target, key, receiver);
       return (definition: Parameters<ExtensionApi["registerCommand"]>[0]) => {
         const parameters = definition.flags?.some((flag) => flag.long === "--param") === true;
-        const fail = (error: unknown): unknown => refuseCommand(error, parameters);
+        const fail = (error: unknown): unknown => refuseCommand(error, parameters, definition.name);
         const handler = definition.run;
         if (handler === undefined) return target.registerCommand(definition);
         return target.registerCommand({
