@@ -65,7 +65,7 @@
     "changelog:check:release": "pm-changelog --pm-bin node --pm-arg=scripts/changelog-item-reader.ts --pm-arg=--pm-path=.agents/pm --dependency-updates --mode replace --output CHANGELOG.md --all-release-tags --release-version-from-package --date-from-version --item-url-base https://github.com/unbraind/pm-presets/blob/main/.agents/pm --respect-item-release --exclude-tag upstream --exclude-tag upstream:unresolved --check-pending --pm-arg=--output-budget --pm-arg=unbounded --pm-arg=--output-limit --pm-arg=unbounded --include-empty"
   },
   "peerDependencies": {
-    "@unbrained/pm-cli": ">=2026.10.25"
+    "@unbrained/pm-cli": ">=2026.11.23"
   },
   "devDependencies": {
     "@babel/eslint-parser": "8.1.8",

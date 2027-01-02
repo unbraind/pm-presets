@@ -326,7 +326,7 @@ export async function applyPreset(
   const sdkMutation = context.sdk?.mutateWorkspaceSettings;
   if (typeof sdkMutation !== "function") {
     throw new CommandError(
-      "Upgrade the host pm CLI to 2026.10.25 or newer: preset application requires its audited settings capability."
+      "Upgrade the host pm CLI to 2026.11.23 or newer: preset application requires its audited settings capability."
     );
   }
   const initialSettings = await initialPresetSettings();
