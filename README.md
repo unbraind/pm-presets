@@ -484,7 +484,7 @@ without echoing document contents. Export uses the loadable filename as its name
 
 ### Retiring host SDK compatibility guards
 
-The current host peer range is `>=2026.10.25`. The host repair commit and
+The current host peer range is `>=2026.11.23`. The host repair commit and
 supported host version range with the repair are pending. The canonical host
 follow-up remains open and links the affected baseline.
 [Host follow-up](https://github.com/unbraind/pm-presets/blob/main/.agents/pm/issues/pm-7km8.toon) ·
