@@ -1,0 +1,21 @@
+id: pm-github-314514b3037c-366
+title: Dry-run preset setup incorrectly announces that the preset was applied
+description: "GH issue #366: https://github.com/unbraind/pm-presets/issues/366 · author @unbraind · created 2027-01-02T07:36:27Z · updated 2027-01-02T07:36:27Z"
+type: Issue
+status: open
+priority: 2
+tags[2]: "gh:unbraind/pm-presets#366","github_author:unbraind"
+created_at: "2027-01-02T07:36:27Z"
+updated_at: "2027-01-02T11:27:09.645Z"
+author: pm-github
+github_close_reason: ""
+github_closed_at: ""
+github_created_at: "2027-01-02T07:36:27Z"
+github_link_only: false
+github_number: 366
+github_release: ""
+github_state: open
+github_state_reason: unspecified
+github_updated_at: "2027-01-02T07:36:27Z"
+github_url: "https://github.com/unbraind/pm-presets/issues/366"
+body: "### Reproduced on the published package\n\n`pm-presets@2027.1.2` (registry integrity verified), with its newly declared minimum host `@unbrained/pm-cli@2026.11.23`, in an empty disposable tracker. Installed the actual package locally, then used the SDK:\n\n```js\nawait client.run('triage-setup', { cwd, dryRun: true });\n```\n\nThe preview correctly reports `[dry-run] Would merge Bug triage settings…` and lists prospective templates. It then prints **`Bug triage preset applied. Next steps:`** and **`Strict governance is active: closing work requires complete resolution metadata.`** Both are statements about a completed mutation. The actual authoritative tracker byte hashes were unchanged before/after; this is a truthful-output defect, not an unintended write.\n\nThe published `dist/presets/shared.js` emits the completion message and warning unconditionally after the `dryRun`/real-apply branch; source `src/presets/shared.ts` is the shared reporting path. An agent reading the final summary could conclude that strict governance is active when it is not.\n\n### Expected / acceptance\n- In preview mode explicitly label the outcome as a proposed setup (not applied), and describe warnings/next steps as conditional on actual application. Keep valid real-apply language.\n- Add a targeted SDK/CLI test for a representative preset asserting preview output never claims application, and verifying settings/templates/history unchanged. Retain the actual-apply success control.\n\nThis is independent of the minimum-host deadlock fix, which passed the actual published `.11.23` receiver in this fixture."
